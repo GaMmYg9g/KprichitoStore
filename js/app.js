@@ -1210,7 +1210,7 @@ function registrarSW() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const hoy = new Date();
   const mesActual = hoy.getMonth();
   const diaActual = hoy.getDate();
@@ -1331,6 +1331,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   ajustarAlturaHeader();
   window.addEventListener('resize', ajustarAlturaHeader);
+
+  // Esperar a que Supabase termine de cargar productos y ofertas.
+  if (typeof catalogoListo !== 'undefined') {
+    await catalogoListo;
+  }
 
   cambiarSeccion(estado.seccion);
   cambiarCategoria(estado.categoria);
