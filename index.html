@@ -20,7 +20,7 @@
 </head>
 <body>
 
-  <!-- HEADER -->
+  <!-- ============ HEADER ============ -->
   <header class="app-header">
     <div class="header-top">
       <div class="brand">
@@ -92,7 +92,7 @@
     <button id="infoBtn" class="info-fab" aria-label="Información de la tienda"><i class="fas fa-info"></i></button>
   </div>
 
-  <!-- MODAL DE PRODUCTO -->
+  <!-- ============ MODAL DE PRODUCTO ============ -->
   <div id="modal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true">
       <button class="modal-close" id="modalClose" aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
@@ -119,11 +119,12 @@
     </div>
   </div>
 
-  <!-- CARRITO -->
+  <!-- ============ CARRITO ============ -->
   <div id="cartModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal cart-modal" role="dialog" aria-modal="true">
       <button class="modal-close" id="cartClose" aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
       <h2 class="cart-title"><i class="fas fa-shopping-cart"></i><span>Tu pedido</span></h2>
+
       <div id="cartItems" class="cart-items"></div>
 
       <div id="cartEmpty" class="cart-empty">
@@ -140,7 +141,7 @@
     </div>
   </div>
 
-  <!-- UBICACIÓN -->
+  <!-- ============ DIRECCIÓN ============ -->
   <div id="direccionModal" class="modal-overlay hidden" aria-hidden="true">
     <div class="modal dir-modal" role="dialog" aria-modal="true">
       <button class="modal-close" id="dirClose" aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
@@ -151,7 +152,7 @@
     </div>
   </div>
 
-  <!-- VISOR DE IMÁGENES -->
+  <!-- ============ LIGHTBOX ============ -->
   <div id="lightbox" class="lightbox hidden" aria-hidden="true">
     <button class="lightbox-close" id="lightboxClose" aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
     <img id="lightboxImg" alt="" />
@@ -160,17 +161,19 @@
   <div id="toast" class="toast hidden"></div>
   <canvas id="confetti" class="confetti-canvas"></canvas>
 
-  <!-- SUPABASE: debe cargarse antes de la configuración -->
+  <!-- ============ SUPABASE ============ -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js"></script>
 
-  <!-- ARCHIVOS ACTUALES DE LA TIENDA -->
+  <!-- ============ ESTRUCTURA DEL CATÁLOGO ============ -->
   <script src="js/products.js"></script>
-  <script src="js/juguetes.js"></script>
-  <script src="js/regalos.js"></script>
-  <script src="js/cumpleanos.js"></script>
-  <script src="js/escuela.js"></script>
   <script src="js/offers.js"></script>
+
+  <!-- ============ CATÁLOGO DESDE SUPABASE ============ -->
+  <script src="js/catalogo.js"></script>
+
+  <!-- ============ APLICACIÓN ============ -->
   <script src="js/app.js"></script>
+
 </body>
 </html>
