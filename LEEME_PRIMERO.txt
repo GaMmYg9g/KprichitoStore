@@ -1,0 +1,54 @@
+KPRICHITO — VERSIÓN CON ADMINISTRACIÓN Y CATÁLOGO COMPARTIDO
+
+QUÉ INCLUYE
+- Conserva la tienda, categorías, buscador, carrito, precios, ofertas y pedido por WhatsApp.
+- Catálogo y ofertas compartidos mediante Supabase.
+- Panel de administrador con inicio de sesión, altas, edición y borrado de productos/ofertas.
+- Actualización en tiempo real para los clientes.
+- Los clientes solo pueden leer el catálogo; las escrituras se protegen en Supabase con RLS.
+- El carrito continúa guardándose localmente en cada dispositivo.
+
+PASO 1 — CREAR EL PROYECTO SUPABASE
+1. Entra en https://supabase.com/ y crea un proyecto. Guarda la contraseña de base de datos en un lugar seguro.
+2. Abre Project Settings > API (o Data API / API Keys, según la interfaz). Copia Project URL y la clave anon/publicable.
+3. Abre js/supabase-config.js y reemplaza TU-PROYECTO y TU_ANON_O_PUBLISHABLE_KEY.
+   No uses nunca service_role/secret key en la web.
+
+PASO 2 — CREAR TABLAS Y PERMISOS
+1. En Supabase abre SQL Editor > New query.
+2. Copia y ejecuta TODO el contenido de supabase/schema.sql.
+
+PASO 3 — CREAR TU CUENTA DE ADMINISTRADOR
+1. Supabase > Authentication > Users > Add user. Crea tu correo y contraseña de propietario.
+2. Abre ese usuario y copia su UUID (no el correo).
+3. Vuelve a SQL Editor y ejecuta, sustituyendo el texto por tu UUID real:
+   insert into public.store_admins (user_id) values ('TU-UUID-REAL');
+4. No compartas esa cuenta. No agregues clientes a store_admins.
+
+PASO 4 — PUBLICAR
+1. Descomprime el ZIP. La estructura ya está preparada: js/, styles/, supabase/.
+2. Sube el contenido de la carpeta Kprichito_Supabase a tu repositorio GitHub Pages, respetando las carpetas.
+3. Haz commit/push. Tu dirección actual de GitHub Pages puede mantenerse si conservas el repositorio y la ruta.
+4. Abre la web, toca Admin e inicia sesión con el correo/contraseña que creaste.
+
+PASO 5 — IMPORTAR EL CATÁLOGO ORIGINAL
+1. Entra al panel Admin > Productos.
+2. Pulsa “Importar catálogo inicial”. Esto copia los productos y las ofertas incluidas en los archivos originales a Supabase.
+3. A partir de entonces, el catálogo compartido se carga desde Supabase.
+
+USO DIARIO
+- En Admin > Productos puedes crear, editar, marcar nuevo/agotado, cambiar precio, categoría, imagen y grupo de productos.
+- En Admin > Ofertas puedes crear, editar y borrar tarjetas. Para mostrar dos tarjetas juntas, usa el mismo ID de grupo y elige Cara/Barata.
+- Para las imágenes puedes usar una ruta existente (por ejemplo img/regalos/foto.jpg) o una URL pública. La imagen local debe existir en el repositorio publicado.
+- Los clientes no necesitan cuenta. Verán los cambios en vivo mientras la tienda esté abierta.
+- El pedido sigue enviándose por WhatsApp al número configurado en js/app.js.
+
+IMPORTANTE SOBRE LAS IMÁGENES
+Este paquete conserva las rutas de imágenes originales, pero no incluye las carpetas img/ ni icons/ porque no venían entre los archivos funcionales que se recibieron. Copia tus carpetas img/ e icons/ originales al mismo nivel que index.html al publicar, para que se vean fotos e iconos. La tienda puede abrir sin ellas, pero mostrará imágenes faltantes.
+
+NOTAS DE SEGURIDAD Y FUNCIONAMIENTO
+- No publiques la service_role key. La clave anon/publicable sí está diseñada para el frontend junto con RLS.
+- El usuario administrador se autoriza por UUID en store_admins; esconder el botón no sería seguridad suficiente, por eso las tablas también tienen políticas RLS.
+- Si no configuras Supabase, la tienda seguirá mostrando el catálogo local original, pero no habrá sincronización ni administración conectada.
+- El service worker usa una versión nueva y excluye las peticiones a Supabase de la caché. Tras publicar, cierra la PWA y vuelve a abrirla; si ves archivos antiguos, borra los datos/caché del sitio o desinstala y reinstala la PWA.
+- El primer despliegue requiere internet para cargar Supabase y sincronizar. El modo sin conexión conserva el shell/catálogo cacheado, pero no puede enviar cambios al servidor.
