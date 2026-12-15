@@ -1,6 +1,7 @@
+
 /* =========================================================
    KPRICHITO · PANEL DE ADMINISTRACIÓN
-   Productos y ofertas conectados con Supabase.
+   Productos, ofertas y categorías conectados con Supabase.
    ========================================================= */
 
 (() => {
@@ -10,17 +11,12 @@
   const URL_ADMIN =
     'https://gammyg9g.github.io/KprichitoStore/admin.html';
 
-  const CATEGORIAS = [
-    { value: 'juguetes', label: 'Juguetes' },
-    { value: 'regalos', label: 'Regalos' },
-    { value: 'cumpleanos', label: 'Cumpleaños' },
-    { value: 'escuela', label: 'Escuela' }
-  ];
-
   const $ = selector => document.querySelector(selector);
 
   const state = {
     productos: [],
+    categorias: [],
+    categoriaActiva: '',
     editandoId: null,
     imagenActual: '',
     archivoImagen: null,
@@ -95,9 +91,30 @@
   }
 
   function etiquetaCategoria(value) {
-    return CATEGORIAS.find(c => c.value === value)?.label ||
+    return state.categorias.find(c => c.slug === value)?.name ||
       value ||
       'Sin categoría';
+  }
+
+  function generarSlug(nombre) {
+    return String(nombre || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  function iconoCategoria(slug) {
+    const iconos = {
+      juguetes: '🧸',
+      regalos: '🎁',
+      cumpleanos: '🎂',
+      escuela: '🎒'
+    };
+
+    return iconos[slug] || '📦';
   }
 
   /* =========================================================
@@ -194,7 +211,12 @@
 
     mostrarPanel(user.email || 'Administrador');
 
+    await cargarCategorias();
+    prepararGestorCategorias();
+    configurarCategorias();
+
     await cargarProductos();
+
     configurarOfertas();
     await cargarOfertas();
 
@@ -255,6 +277,7 @@
     }
 
     state.productos = [];
+    state.categorias = [];
     offerState.items = [];
 
     mostrarLogin();
@@ -389,6 +412,577 @@
 
     volverAlLogin();
     ocultarMensaje();
+  }
+
+  /* =========================================================
+     CATEGORÍAS: CARGA DESDE SUPABASE
+     ========================================================= */
+
+  async function cargarCategorias() {
+    const { data, error } = await supabaseClient
+      .from('categories')
+      .select('id, name, slug, is_active, position, created_at')
+      .order('position', { ascending: true })
+      .order('name', { ascending: true });
+
+    if (error) throw error;
+
+    state.categorias = data || [];
+
+    if (
+      !state.categoriaActiva ||
+      !state.categorias.some(c =>
+        c.slug === state.categoriaActiva && c.is_active
+      )
+    ) {
+      state.categoriaActiva =
+        state.categorias.find(c => c.is_active)?.slug || '';
+    }
+
+    configurarCategorias();
+    renderCategoriasAdmin();
+  }
+
+  function configurarCategorias() {
+    const activas = state.categorias.filter(c => c.is_active);
+
+    const select = $('#productCategory');
+    const filter = $('#filterCategory');
+
+    if (select) {
+      const valorAnterior = select.value;
+
+      select.innerHTML = activas.map(c => `
+        <option value="${escapar(c.slug)}">
+          ${escapar(c.name)}
+        </option>
+      `).join('');
+
+      if (activas.some(c => c.slug === valorAnterior)) {
+        select.value = valorAnterior;
+      } else if (state.categoriaActiva) {
+        select.value = state.categoriaActiva;
+      }
+    }
+
+    if (filter) {
+      const valorAnterior = filter.value;
+
+      filter.innerHTML =
+        '<option value="">Todas las secciones</option>' +
+        activas.map(c => `
+          <option value="${escapar(c.slug)}">
+            ${escapar(c.name)}
+          </option>
+        `).join('');
+
+      if (activas.some(c => c.slug === valorAnterior)) {
+        filter.value = valorAnterior;
+      } else if (state.categoriaActiva) {
+        filter.value = state.categoriaActiva;
+      }
+    }
+
+    renderNavegacionCategorias();
+  }
+
+  /* =========================================================
+     NAVEGACIÓN DINÁMICA DEL PANEL
+     ========================================================= */
+
+  function renderNavegacionCategorias() {
+    const nav = document.querySelector('.admin-navigation');
+
+    if (!nav) return;
+
+    const activas = state.categorias.filter(c => c.is_active);
+
+    nav.innerHTML = `
+      ${activas.map(c => `
+        <button
+          type="button"
+          class="admin-tab ${c.slug === state.categoriaActiva ? 'active' : ''}"
+          data-dynamic-category="${escapar(c.slug)}"
+        >
+          ${iconoCategoria(c.slug)}
+          ${escapar(c.name)}
+        </button>
+      `).join('')}
+
+      <button
+        type="button"
+        class="admin-tab"
+        data-dynamic-offers
+      >
+        🏷️ Ofertas
+      </button>
+
+      <button
+        type="button"
+        class="admin-tab"
+        data-dynamic-categories
+      >
+        ⚙️ Categorías
+      </button>
+    `;
+
+    nav.querySelectorAll('[data-dynamic-category]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        abrirSeccionAdmin(btn.dataset.dynamicCategory);
+      });
+    });
+
+    nav.querySelector('[data-dynamic-offers]')
+      ?.addEventListener('click', abrirSeccionOfertas);
+
+    nav.querySelector('[data-dynamic-categories]')
+      ?.addEventListener('click', abrirSeccionGestorCategorias);
+  }
+
+  function marcarPestanaActiva(tipo, valor = '') {
+    const nav = document.querySelector('.admin-navigation');
+    if (!nav) return;
+
+    nav.querySelectorAll('.admin-tab').forEach(btn => {
+      btn.classList.remove('active');
+    });
+
+    let selector = '';
+
+    if (tipo === 'categoria') {
+      selector = `[data-dynamic-category="${CSS.escape(valor)}"]`;
+    } else if (tipo === 'ofertas') {
+      selector = '[data-dynamic-offers]';
+    } else {
+      selector = '[data-dynamic-categories]';
+    }
+
+    nav.querySelector(selector)?.classList.add('active');
+  }
+
+  function obtenerContenedorProductos() {
+    return (
+      $('#productsSection') ||
+      $('#adminProductsSection') ||
+      $('#productsPanel') ||
+      $('#productSection') ||
+      $('#productForm')?.parentElement
+    );
+  }
+
+  function abrirSeccionAdmin(slug) {
+    const categoria = state.categorias.find(
+      c => c.slug === slug && c.is_active
+    );
+
+    if (!categoria) return;
+
+    state.categoriaActiva = slug;
+
+    const filter = $('#filterCategory');
+    if (filter) filter.value = slug;
+
+    const offersSection = $('#offersSection');
+    if (offersSection) offersSection.hidden = true;
+
+    const manager = $('#categoriesManager');
+    if (manager) manager.hidden = true;
+
+    const products = obtenerContenedorProductos();
+    if (products) products.hidden = false;
+
+    const heading = $('#productsHeading') || $('#sectionTitle');
+    if (heading) heading.textContent = categoria.name;
+
+    marcarPestanaActiva('categoria', slug);
+    renderProductos();
+  }
+
+  function abrirSeccionOfertas() {
+    const manager = $('#categoriesManager');
+    if (manager) manager.hidden = true;
+
+    const products = obtenerContenedorProductos();
+    if (products) products.hidden = true;
+
+    const offers = $('#offersSection');
+
+    if (offers) {
+      offers.hidden = false;
+      offers.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    } else {
+      const fallback = offerEl('offersList', 'offerList', 'ofertasList');
+      fallback?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+
+    marcarPestanaActiva('ofertas');
+  }
+
+  function abrirSeccionGestorCategorias() {
+    const offers = $('#offersSection');
+    if (offers) offers.hidden = true;
+
+    const products = obtenerContenedorProductos();
+    if (products) products.hidden = true;
+
+    const manager = $('#categoriesManager');
+
+    if (manager) {
+      manager.hidden = false;
+      manager.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+
+    renderCategoriasAdmin();
+    marcarPestanaActiva('categorias');
+  }
+
+  /* =========================================================
+     GESTOR DE CATEGORÍAS
+     ========================================================= */
+
+  function prepararGestorCategorias() {
+    if ($('#categoriesManager')) return;
+
+    const nav = document.querySelector('.admin-navigation');
+    const host = nav?.parentElement || $('#adminPanel');
+
+    if (!host) return;
+
+    const manager = document.createElement('section');
+    manager.id = 'categoriesManager';
+    manager.hidden = true;
+    manager.className = 'admin-section';
+
+    manager.innerHTML = `
+      <div class="admin-category-manager">
+        <h2>Administrar categorías</h2>
+
+        <p class="admin-muted">
+          Crea nuevas secciones, cambia sus nombres o desactiva
+          las que ya no necesites.
+        </p>
+
+        <form id="categoryForm">
+          <input type="hidden" id="categoryEditId">
+
+          <label for="categoryName">
+            Nombre de la categoría
+          </label>
+
+          <input
+            id="categoryName"
+            type="text"
+            maxlength="50"
+            placeholder="Ej. Decoración"
+            required
+          >
+
+          <div class="admin-category-form-actions">
+            <button type="submit" id="saveCategoryBtn">
+              Crear categoría
+            </button>
+
+            <button
+              type="button"
+              id="cancelCategoryEditBtn"
+              hidden
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+
+        <h3>Categorías existentes</h3>
+
+        <div id="categoriesList">
+          <p class="admin-muted">Cargando categorías…</p>
+        </div>
+      </div>
+    `;
+
+    if (nav) {
+      nav.insertAdjacentElement('afterend', manager);
+    } else {
+      host.appendChild(manager);
+    }
+
+    $('#categoryForm')?.addEventListener(
+      'submit',
+      guardarCategoria
+    );
+
+    $('#cancelCategoryEditBtn')?.addEventListener(
+      'click',
+      limpiarFormularioCategoria
+    );
+
+    renderCategoriasAdmin();
+  }
+
+  function renderCategoriasAdmin() {
+    const list = $('#categoriesList');
+    if (!list) return;
+
+    if (!state.categorias.length) {
+      list.innerHTML =
+        '<p class="admin-muted">Todavía no hay categorías.</p>';
+      return;
+    }
+
+    list.innerHTML = state.categorias.map(c => `
+      <article class="admin-product admin-category-item">
+        <div class="admin-product-info">
+          <strong>
+            ${iconoCategoria(c.slug)}
+            ${escapar(c.name)}
+          </strong>
+
+          <span>
+            Identificador: ${escapar(c.slug)}
+          </span>
+
+          <span class="${c.is_active ? 'status-in' : 'status-out'}">
+            ${c.is_active ? 'Activa' : 'Desactivada'}
+          </span>
+        </div>
+
+        <div class="admin-product-actions">
+          <button
+            type="button"
+            data-category-edit="${escapar(c.id)}"
+          >
+            Renombrar
+          </button>
+
+          <button
+            type="button"
+            data-category-toggle="${escapar(c.id)}"
+          >
+            ${c.is_active ? 'Desactivar' : 'Activar'}
+          </button>
+        </div>
+      </article>
+    `).join('');
+
+    list.querySelectorAll('[data-category-edit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        editarCategoria(btn.dataset.categoryEdit);
+      });
+    });
+
+    list.querySelectorAll('[data-category-toggle]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        cambiarEstadoCategoria(btn.dataset.categoryToggle);
+      });
+    });
+  }
+
+  function limpiarFormularioCategoria() {
+    $('#categoryForm')?.reset();
+
+    const id = $('#categoryEditId');
+    if (id) id.value = '';
+
+    const save = $('#saveCategoryBtn');
+    if (save) save.textContent = 'Crear categoría';
+
+    const cancel = $('#cancelCategoryEditBtn');
+    if (cancel) cancel.hidden = true;
+  }
+
+  function editarCategoria(id) {
+    const categoria = state.categorias.find(c => c.id === id);
+    if (!categoria) return;
+
+    $('#categoryEditId').value = categoria.id;
+    $('#categoryName').value = categoria.name;
+
+    const save = $('#saveCategoryBtn');
+    if (save) save.textContent = 'Guardar cambios';
+
+    const cancel = $('#cancelCategoryEditBtn');
+    if (cancel) cancel.hidden = false;
+
+    $('#categoryName')?.focus();
+  }
+
+  async function guardarCategoria(event) {
+    event.preventDefault();
+    ocultarMensaje();
+
+    const nombre = $('#categoryName')?.value.trim();
+    const editId = $('#categoryEditId')?.value || '';
+
+    if (!nombre) {
+      mostrarMensaje(
+        'Escribe el nombre de la categoría.',
+        'error'
+      );
+      return;
+    }
+
+    const slug = generarSlug(nombre);
+
+    if (!slug) {
+      mostrarMensaje(
+        'El nombre no genera un identificador válido.',
+        'error'
+      );
+      return;
+    }
+
+    const duplicada = state.categorias.find(c =>
+      c.name.trim().toLowerCase() === nombre.toLowerCase() &&
+      c.id !== editId
+    );
+
+    if (duplicada) {
+      mostrarMensaje(
+        'Ya existe una categoría con ese nombre.',
+        'error'
+      );
+      return;
+    }
+
+    const btn = $('#saveCategoryBtn');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Guardando…';
+    }
+
+    try {
+      if (editId) {
+        // Al renombrar conservamos el slug para no romper
+        // los productos que ya utilizan esa categoría.
+        const { error } = await supabaseClient
+          .from('categories')
+          .update({ name: nombre })
+          .eq('id', editId);
+
+        if (error) throw error;
+
+        mostrarMensaje(
+          'Categoría renombrada correctamente.',
+          'success'
+        );
+
+      } else {
+        const posicion = state.categorias.reduce(
+          (max, c) => Math.max(max, Number(c.position) || 0),
+          0
+        ) + 1;
+
+        const { error } = await supabaseClient
+          .from('categories')
+          .insert({
+            name: nombre,
+            slug,
+            is_active: true,
+            position: posicion
+          });
+
+        if (error) throw error;
+
+        mostrarMensaje(
+          'Categoría creada correctamente.',
+          'success'
+        );
+      }
+
+      limpiarFormularioCategoria();
+
+      await cargarCategorias();
+      renderCategoriasAdmin();
+
+    } catch (error) {
+      console.error(
+        '[Kprichito Admin] Error guardando categoría:',
+        error
+      );
+
+      mostrarMensaje(
+        error.message || 'No se pudo guardar la categoría.',
+        'error'
+      );
+
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = editId
+          ? 'Guardar cambios'
+          : 'Crear categoría';
+      }
+    }
+  }
+
+  async function cambiarEstadoCategoria(id) {
+    const categoria = state.categorias.find(c => c.id === id);
+    if (!categoria) return;
+
+    const nuevoEstado = !categoria.is_active;
+
+    if (!nuevoEstado) {
+      const tieneProductos = state.productos.some(
+        p => p.category === categoria.slug
+      );
+
+      const mensaje = tieneProductos
+        ? `La categoría "${categoria.name}" tiene productos asociados. Se ocultará de las secciones activas, pero no se eliminarán sus productos. ¿Continuar?`
+        : `¿Desactivar la categoría "${categoria.name}"?`;
+
+      if (!confirm(mensaje)) return;
+
+    } else {
+      if (!confirm(`¿Activar la categoría "${categoria.name}"?`)) {
+        return;
+      }
+    }
+
+    try {
+      const { error } = await supabaseClient
+        .from('categories')
+        .update({ is_active: nuevoEstado })
+        .eq('id', id);
+
+      if (error) throw error;
+
+      if (
+        !nuevoEstado &&
+        state.categoriaActiva === categoria.slug
+      ) {
+        state.categoriaActiva = '';
+      }
+
+      await cargarCategorias();
+
+      mostrarMensaje(
+        nuevoEstado
+          ? 'Categoría activada correctamente.'
+          : 'Categoría desactivada correctamente.',
+        'success'
+      );
+
+    } catch (error) {
+      console.error(
+        '[Kprichito Admin] Error cambiando categoría:',
+        error
+      );
+
+      mostrarMensaje(
+        error.message || 'No se pudo cambiar el estado.',
+        'error'
+      );
+    }
   }
 
   /* =========================================================
@@ -584,7 +1178,7 @@
 
     $('#productId').value = p.id;
     $('#productName').value = p.nombre || '';
-    $('#productCategory').value = p.category || 'juguetes';
+    $('#productCategory').value = p.category || '';
     $('#productPrice').value = p.precioCUP;
 
     $('#productDescription').value = p.descripcion || '';
@@ -654,7 +1248,9 @@
 
   function configurarSelectorImagen() {
     const input = $('#productImage');
-    if (!input) return;
+    if (!input || input.dataset.bound === '1') return;
+
+    input.dataset.bound = '1';
 
     input.addEventListener('change', () => {
       const file = input.files?.[0] || null;
@@ -1604,29 +2200,6 @@
   }
 
   /* =========================================================
-     CATEGORÍAS Y FILTROS
-     ========================================================= */
-
-  function configurarCategorias() {
-    const select = $('#productCategory');
-    const filter = $('#filterCategory');
-
-    if (select) {
-      select.innerHTML = CATEGORIAS.map(c =>
-        `<option value="${c.value}">${c.label}</option>`
-      ).join('');
-    }
-
-    if (filter) {
-      filter.innerHTML =
-        '<option value="">Todas las secciones</option>' +
-        CATEGORIAS.map(c =>
-          `<option value="${c.value}">${c.label}</option>`
-        ).join('');
-    }
-  }
-
-  /* =========================================================
      RECUPERACIÓN Y EVENTOS DE AUTENTICACIÓN
      ========================================================= */
 
@@ -1670,7 +2243,6 @@
   function iniciar() {
     try {
       validarCliente();
-      configurarCategorias();
 
       $('#loginForm')?.addEventListener(
         'submit',
@@ -1701,10 +2273,14 @@
         });
       });
 
-      $('#filterCategory')?.addEventListener(
-        'change',
-        renderProductos
-      );
+      const filter = $('#filterCategory');
+
+      if (filter) {
+        filter.addEventListener('change', () => {
+          state.categoriaActiva = filter.value;
+          renderProductos();
+        });
+      }
 
       $('#filterProducts')?.addEventListener(
         'input',
