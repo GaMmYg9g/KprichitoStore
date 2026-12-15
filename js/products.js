@@ -1,17 +1,8 @@
 /* =====================================================
-   KPRICHITOS · Contenedor de productos
+   KPRICHITO · Contenedor dinámico de productos
    -----------------------------------------------------
-   Este archivo SOLO declara el objeto PRODUCTOS vacío.
-   Los productos se cargan desde:
-     · js/juguetes.js     → PRODUCTOS.juguetes
-     · js/regalos.js      → PRODUCTOS.regalos
-     · js/cumpleanos.js   → PRODUCTOS.cumpleanos
-     · js/escuela.js      → PRODUCTOS.escuela
+   Las categorías se crean automáticamente desde
+   Supabase mediante js/catalogo.js.
    ===================================================== */
 
-const PRODUCTOS = {
-  juguetes:   [],
-  regalos:    [],
-  cumpleanos: [],
-  escuela:    []
-};
+const PRODUCTOS = {};
