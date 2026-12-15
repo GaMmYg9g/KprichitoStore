@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -335,7 +336,7 @@
           </button>
         </div>
 
-        <!-- FORMULARIO PARA ESTABLECER NUEVA CONTRASEÑA -->
+        <!-- RECUPERACIÓN DE CONTRASEÑA -->
         <section id="resetPasswordSection" hidden>
 
           <h2>Crear nueva contraseña</h2>
@@ -426,30 +427,15 @@
 
             <div class="span-2">
               <label for="productName">Nombre del producto *</label>
-              <input id="productName" maxlength="140" required>
+              <input
+                id="productName"
+                maxlength="140"
+                required>
             </div>
 
             <div>
               <label for="productCategory">Sección principal *</label>
               <select id="productCategory" required></select>
-            </div>
-
-            <div>
-              <label for="productSubcategory">
-                Categoría dentro de la sección
-              </label>
-              <input
-                id="productSubcategory"
-                placeholder="Ej.: peluches, decoración…">
-            </div>
-
-            <div>
-              <label for="productGroup">
-                Grupo de producto (opcional)
-              </label>
-              <input
-                id="productGroup"
-                placeholder="Ej.: Peluches">
             </div>
 
             <div>
@@ -462,13 +448,22 @@
                 required>
             </div>
 
+            <div>
+              <label for="productPriceUSD">Precio (USD)</label>
+              <input
+                id="productPriceUSD"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Opcional">
+            </div>
+
             <div class="span-2">
               <label for="productDescription">Descripción</label>
               <textarea
                 id="productDescription"
                 maxlength="1200"
-                placeholder="Detalles del producto…">
-              </textarea>
+                placeholder="Detalles del producto…"></textarea>
             </div>
 
             <div class="span-2">
@@ -482,9 +477,9 @@
                 accept="image/*">
 
               <p class="muted">
-                Formato de imagen. Tamaño máximo: 8 MB.
+                Tamaño máximo: 8 MB.
                 Al editar, puedes dejarlo vacío para conservar
-                la foto actual.
+                la fotografía actual.
               </p>
 
               <img
