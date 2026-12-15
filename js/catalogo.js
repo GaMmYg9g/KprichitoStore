@@ -1,73 +1,82 @@
+
 /* =====================================================
    KPRICHITO · Cargador del catálogo desde Supabase
    ===================================================== */
+
+// Normaliza categorías: "Cumpleaños" → "cumpleanos"
+function normalizarCategoria(valor) {
+  return String(valor || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9_-]/g, '');
+}
 
 const catalogoListo = cargarCatalogoDesdeSupabase();
 
 async function cargarCatalogoDesdeSupabase() {
   try {
-    const [productosResp, ofertasResp] = await Promise.all([
-      supabaseClient
-        .from('products')
-        .select('id, category, data, position')
-        .order('position', { ascending: true }),
+    const { data, error } = await supabaseClient
+      .from('products')
+      .select(`
+        id,
+        name,
+        description,
+        category,
+        price_cup,
+        price_usd,
+        image_url,
+        is_new,
+        is_sold_out,
+        created_at
+      `)
+      .order('created_at', { ascending: false });
 
-      supabaseClient
-        .from('offers')
-        .select('id, data, position')
-        .order('position', { ascending: true })
-    ]);
+    if (error) throw error;
 
-    if (productosResp.error) throw productosResp.error;
-    if (ofertasResp.error) throw ofertasResp.error;
-
-    // Limpiar los contenedores antiguos.
+    // Vaciar las categorías antes de cargar los productos actuales.
     Object.keys(PRODUCTOS).forEach(categoria => {
       PRODUCTOS[categoria].splice(0);
     });
 
-    // Organizar los productos por categoría.
-    productosResp.data.forEach(fila => {
-      const categoria = String(fila.category || '').toLowerCase();
-      if (!PRODUCTOS[categoria]) return;
+    // Incorporar los productos de Supabase.
+    (data || []).forEach(fila => {
+      const categoria = normalizarCategoria(fila.category);
+
+      if (!PRODUCTOS[categoria]) {
+        console.warn(
+          '[Kprichito] Categoría no reconocida:',
+          fila.category
+        );
+        return;
+      }
 
       PRODUCTOS[categoria].push({
-        ...fila.data,
         id: fila.id,
-        categoria,
-        agotado: Boolean(fila.data?.agotado)
+        nombre: fila.name || 'Producto sin nombre',
+        descripcion: fila.description || '',
+        categoria: categoria,
+        precioCUP: Number(fila.price_cup || 0),
+        precioUSD: Number(fila.price_usd || 0),
+        imagen: fila.image_url || '',
+        nuevo: Boolean(fila.is_new),
+        agotado: Boolean(fila.is_sold_out)
       });
     });
 
-    // Convertir las ofertas guardadas en pares para
-    // conservar la presentación actual.
-    const ofertas = ofertasResp.data.map(fila => ({
-      ...fila.data,
-      id: fila.id,
-      agotada: Boolean(
-        fila.data?.agotada ?? fila.data?.agotado ?? false
-      )
-    }));
+    console.log(
+      `[Kprichito] ${data?.length || 0} productos recibidos desde Supabase.`
+    );
 
-    const pares = [];
-
-    for (let i = 0; i < ofertas.length; i += 2) {
-      pares.push({
-        id: `par-${i + 1}`,
-        cara: ofertas[i],
-        barata: ofertas[i + 1] || ofertas[i]
-      });
-    }
-
-    OFERTAS.splice(0, OFERTAS.length, ...pares);
-
-    console.log('[Kprichito] Catálogo cargado desde Supabase.');
     return true;
 
   } catch (error) {
     console.error('[Kprichito] Error cargando catálogo:', error);
 
     const grid = document.querySelector('#grid-productos');
+
     if (grid) {
       grid.innerHTML = `
         <p style="grid-column:1/-1;text-align:center;padding:30px;">
@@ -80,20 +89,16 @@ async function cargarCatalogoDesdeSupabase() {
   }
 }
 
-// Actualizar el catálogo cuando haya cambios en Supabase.
+// Actualización automática cuando cambien los productos.
 const canalCatalogo = supabaseClient
   .channel('kprichito-catalogo')
   .on(
     'postgres_changes',
-    { event: '*', schema: 'public', table: 'products' },
-    async () => {
-      await cargarCatalogoDesdeSupabase();
-      actualizarVistaCatalogo();
-    }
-  )
-  .on(
-    'postgres_changes',
-    { event: '*', schema: 'public', table: 'offers' },
+    {
+      event: '*',
+      schema: 'public',
+      table: 'products'
+    },
     async () => {
       await cargarCatalogoDesdeSupabase();
       actualizarVistaCatalogo();
