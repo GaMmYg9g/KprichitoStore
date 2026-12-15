@@ -27,6 +27,8 @@
       font-family: system-ui, sans-serif;
     }
 
+    [hidden] { display: none !important; }
+
     header {
       background: linear-gradient(120deg, #281936, #68418e);
       color: white;
@@ -133,6 +135,51 @@
 
     .topbar h2 { margin: 0; }
 
+    /* NAVEGACIÓN DEL ADMINISTRADOR */
+
+    .admin-navigation {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 18px;
+    }
+
+    .admin-tab {
+      min-height: 66px;
+      padding: 10px 6px;
+      background: white;
+      color: var(--purple-dark);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 4px;
+      font-size: .83rem;
+    }
+
+    .admin-tab.active {
+      background: var(--purple);
+      color: white;
+      border-color: var(--purple);
+      box-shadow: 0 4px 12px #6b3fa02b;
+    }
+
+    .admin-tab .tab-icon {
+      font-size: 1.25rem;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .section-heading h2 { margin: 0; }
+
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -190,7 +237,7 @@
 
     .filters {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
       margin-bottom: 14px;
     }
@@ -307,9 +354,7 @@
       min-width: 100px;
     }
 
-    .offer-item .check-row {
-      margin-top: 12px;
-    }
+    .offer-item .check-row { margin-top: 12px; }
 
     footer {
       text-align: center;
@@ -320,11 +365,20 @@
 
     @media (max-width: 620px) {
       .panel, .login-card { padding: 16px; }
-      .form-grid, .filters, .offer-pair-grid {
+
+      .form-grid, .offer-pair-grid {
         grid-template-columns: 1fr;
       }
 
       .span-2 { grid-column: auto; }
+
+      .admin-navigation {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .admin-tab:last-child {
+        grid-column: 1 / -1;
+      }
 
       .admin-product {
         grid-template-columns: 60px minmax(0, 1fr);
@@ -338,6 +392,7 @@
       .admin-product-actions {
         grid-column: 1 / -1;
         flex-direction: row;
+        flex-wrap: wrap;
       }
 
       .admin-product-actions button { flex: 1; }
@@ -450,6 +505,7 @@
     <!-- PANEL ADMINISTRADOR -->
     <section id="adminPanel" hidden>
 
+      <!-- CABECERA -->
       <div class="panel">
         <div class="topbar">
           <div>
@@ -466,132 +522,197 @@
             Cerrar sesión
           </button>
         </div>
-
-        <button id="newProductBtn" type="button">
-          ＋ Crear producto
-        </button>
       </div>
 
-      <!-- FORMULARIO DE PRODUCTOS -->
-      <section class="panel" id="productFormSection">
-        <h2 id="formTitle">Crear producto</h2>
+      <!-- NAVEGACIÓN -->
+      <nav class="admin-navigation" aria-label="Secciones de administración">
 
-        <form id="productForm">
-          <input id="productId" type="hidden">
+        <button
+          class="admin-tab active"
+          type="button"
+          data-admin-tab="juguetes">
+          <span class="tab-icon">🧸</span>
+          Juguetes
+        </button>
 
-          <div class="form-grid">
-            <div class="span-2">
-              <label for="productName">Nombre del producto *</label>
-              <input id="productName" maxlength="140" required>
-            </div>
+        <button
+          class="admin-tab"
+          type="button"
+          data-admin-tab="regalos">
+          <span class="tab-icon">🎁</span>
+          Regalos
+        </button>
 
+        <button
+          class="admin-tab"
+          type="button"
+          data-admin-tab="cumpleanos">
+          <span class="tab-icon">🎂</span>
+          Cumpleaños
+        </button>
+
+        <button
+          class="admin-tab"
+          type="button"
+          data-admin-tab="escuela">
+          <span class="tab-icon">🎒</span>
+          Escuela
+        </button>
+
+        <button
+          class="admin-tab"
+          type="button"
+          data-admin-tab="ofertas">
+          <span class="tab-icon">🏷️</span>
+          Ofertas
+        </button>
+
+      </nav>
+
+      <!-- ÁREA DE PRODUCTOS -->
+      <section id="productsWorkspace">
+
+        <div class="panel">
+          <div class="section-heading">
             <div>
-              <label for="productCategory">Sección principal *</label>
-              <select id="productCategory" required></select>
-            </div>
-
-            <div>
-              <label for="productPrice">Precio (CUP) *</label>
-              <input
-                id="productPrice"
-                type="number"
-                min="0"
-                step="0.01"
-                required>
-            </div>
-
-            <div>
-              <label for="productPriceUSD">Precio (USD)</label>
-              <input
-                id="productPriceUSD"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Opcional">
-            </div>
-
-            <div class="span-2">
-              <label for="productDescription">Descripción</label>
-              <textarea
-                id="productDescription"
-                maxlength="1200"
-                placeholder="Detalles del producto…"></textarea>
-            </div>
-
-            <div class="span-2">
-              <label for="productImage">
-                Fotografía del producto *
-              </label>
-              <input
-                id="productImage"
-                type="file"
-                accept="image/*">
-
-              <p class="muted">
-                Tamaño máximo: 8 MB. Al editar, puedes dejarlo
-                vacío para conservar la fotografía actual.
+              <h2 id="categoryTitle">🧸 Juguetes</h2>
+              <p class="muted" id="categoryDescription">
+                Administra los productos de esta categoría.
               </p>
+            </div>
 
-              <img
-                id="imagePreview"
-                alt="Vista previa de la fotografía"
+            <button id="newProductBtn" type="button">
+              ＋ Crear producto
+            </button>
+          </div>
+        </div>
+
+        <!-- FORMULARIO DE PRODUCTOS -->
+        <section class="panel" id="productFormSection">
+          <h2 id="formTitle">Crear producto</h2>
+
+          <form id="productForm">
+            <input id="productId" type="hidden">
+
+            <div class="form-grid">
+
+              <div class="span-2">
+                <label for="productName">Nombre del producto *</label>
+                <input id="productName" maxlength="140" required>
+              </div>
+
+              <!-- Se conserva para que admin.js pueda leer y guardar
+                   la categoría seleccionada. La navegación la controla. -->
+              <div hidden>
+                <label for="productCategory">Sección principal *</label>
+                <select id="productCategory" required></select>
+              </div>
+
+              <div>
+                <label for="productPrice">Precio (CUP) *</label>
+                <input
+                  id="productPrice"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required>
+              </div>
+
+              <div>
+                <label for="productPriceUSD">Precio (USD)</label>
+                <input
+                  id="productPriceUSD"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="Opcional">
+              </div>
+
+              <div class="span-2">
+                <label for="productDescription">Descripción</label>
+                <textarea
+                  id="productDescription"
+                  maxlength="1200"
+                  placeholder="Detalles del producto…"></textarea>
+              </div>
+
+              <div class="span-2">
+                <label for="productImage">
+                  Fotografía del producto *
+                </label>
+                <input
+                  id="productImage"
+                  type="file"
+                  accept="image/*">
+
+                <p class="muted">
+                  Tamaño máximo: 8 MB. Al editar, puedes dejarlo
+                  vacío para conservar la fotografía actual.
+                </p>
+
+                <img
+                  id="imagePreview"
+                  alt="Vista previa de la fotografía"
+                  hidden>
+              </div>
+
+              <div>
+                <label for="productStatus">Disponibilidad *</label>
+                <select id="productStatus">
+                  <option value="disponible">Disponible</option>
+                  <option value="agotado">Agotado</option>
+                </select>
+              </div>
+
+              <div class="check-row">
+                <input id="productNew" type="checkbox">
+                <label for="productNew">Marcar como nuevo</label>
+              </div>
+
+            </div>
+
+            <div class="form-actions">
+              <button id="saveProductBtn" type="submit">
+                Crear producto
+              </button>
+
+              <button
+                id="cancelEditBtn"
+                class="secondary"
+                type="button"
                 hidden>
+                Cancelar edición
+              </button>
             </div>
+          </form>
+        </section>
 
-            <div>
-              <label for="productStatus">Disponibilidad *</label>
-              <select id="productStatus">
-                <option value="disponible">Disponible</option>
-                <option value="agotado">Agotado</option>
-              </select>
-            </div>
-
-            <div class="check-row">
-              <input id="productNew" type="checkbox">
-              <label for="productNew">Marcar como nuevo</label>
-            </div>
+        <!-- LISTADO DE PRODUCTOS -->
+        <section class="panel">
+          <div class="section-heading">
+            <h2 id="productsListTitle">Productos de Juguetes</h2>
           </div>
 
-          <div class="form-actions">
-            <button id="saveProductBtn" type="submit">
-              Crear producto
-            </button>
-
-            <button
-              id="cancelEditBtn"
-              class="secondary"
-              type="button"
-              hidden>
-              Cancelar edición
-            </button>
+          <div class="filters">
+            <input
+              id="filterProducts"
+              type="search"
+              placeholder="Buscar producto…"
+              aria-label="Buscar producto">
           </div>
-        </form>
-      </section>
 
-      <!-- LISTADO DE PRODUCTOS -->
-      <section class="panel">
-        <h2>Productos registrados</h2>
+          <!-- Se conserva porque admin.js utiliza este filtro -->
+          <select id="filterCategory" hidden></select>
 
-        <div class="filters">
-          <select
-            id="filterCategory"
-            aria-label="Filtrar por sección">
-          </select>
+          <div id="productsList">
+            <p class="admin-muted">Cargando productos…</p>
+          </div>
+        </section>
 
-          <input
-            id="filterProducts"
-            type="search"
-            placeholder="Buscar producto…"
-            aria-label="Buscar producto">
-        </div>
-
-        <div id="productsList">
-          <p class="admin-muted">Cargando productos…</p>
-        </div>
       </section>
 
       <!-- ADMINISTRACIÓN DE OFERTAS -->
-      <section class="panel" id="offersAdminSection">
+      <section class="panel" id="offersAdminSection" hidden>
 
         <div class="topbar">
           <div>
@@ -748,6 +869,108 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/admin.js"></script>
+
+  <!-- NAVEGACIÓN ENTRE CATEGORÍAS Y OFERTAS -->
+  <script>
+    (() => {
+      const tabs = document.querySelectorAll('[data-admin-tab]');
+      const productsWorkspace = document.getElementById('productsWorkspace');
+      const offersSection = document.getElementById('offersAdminSection');
+
+      const categorySelect = document.getElementById('productCategory');
+      const categoryFilter = document.getElementById('filterCategory');
+
+      const categoryTitle = document.getElementById('categoryTitle');
+      const listTitle = document.getElementById('productsListTitle');
+      const description = document.getElementById('categoryDescription');
+
+      const search = document.getElementById('filterProducts');
+
+      const categories = {
+        juguetes: {
+          title: '🧸 Juguetes',
+          description: 'Administra los productos de Juguetes.'
+        },
+        regalos: {
+          title: '🎁 Regalos',
+          description: 'Administra los productos de Regalos.'
+        },
+        cumpleanos: {
+          title: '🎂 Cumpleaños',
+          description: 'Administra los productos de Cumpleaños.'
+        },
+        escuela: {
+          title: '🎒 Escuela',
+          description: 'Administra los productos de Escuela.'
+        }
+      };
+
+      function abrirSeccion(seccion) {
+        tabs.forEach(tab => {
+          const activa = tab.dataset.adminTab === seccion;
+          tab.classList.toggle('active', activa);
+          tab.setAttribute('aria-current', activa ? 'page' : 'false');
+        });
+
+        if (seccion === 'ofertas') {
+          productsWorkspace.hidden = true;
+          offersSection.hidden = false;
+          return;
+        }
+
+        const category = categories[seccion];
+        if (!category) return;
+
+        offersSection.hidden = true;
+        productsWorkspace.hidden = false;
+
+        if (categorySelect) {
+          categorySelect.value = seccion;
+        }
+
+        if (categoryFilter) {
+          categoryFilter.value = seccion;
+        }
+
+        categoryTitle.textContent = category.title;
+        listTitle.textContent = 'Productos de ' + category.title.replace(/^.\s/, '');
+        description.textContent = category.description;
+
+        if (search) search.value = '';
+
+        // El listado se actualiza usando el filtro que ya utiliza admin.js.
+        if (categoryFilter) {
+          categoryFilter.dispatchEvent(new Event('change'));
+        }
+
+        // Al cambiar de categoría, se prepara el formulario para crear
+        // un producto nuevo en esa categoría.
+        const form = document.getElementById('productForm');
+        const editingId = document.getElementById('productId')?.value;
+
+        if (form && editingId) {
+          document.getElementById('cancelEditBtn')?.click();
+        }
+      }
+
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          abrirSeccion(tab.dataset.adminTab);
+        });
+      });
+
+      // Categoría inicial
+      abrirSeccion('juguetes');
+
+      // Si el administrador pulsa crear producto, desplazar al formulario.
+      document.getElementById('newProductBtn')?.addEventListener('click', () => {
+        document.getElementById('productFormSection')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start'
+        });
+      });
+    })();
+  </script>
 
 </body>
 </html>
