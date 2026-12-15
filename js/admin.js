@@ -1,9 +1,10 @@
 
 /* =========================================================
    KPRICHITO · PANEL DE ADMINISTRACIÓN
-   Compatible con la tabla products de Supabase (11 columnas).
-   Productos: crear, editar, cambiar estado y subir imágenes.
-   Recuperación de contraseña dentro de admin.html.
+   Compatible con la tabla products de Supabase.
+   Productos: crear, editar, eliminar, cambiar estado
+   y subir imágenes.
+   Recuperación de contraseña.
    ========================================================= */
 
 (() => {
@@ -67,7 +68,6 @@
       return crypto.randomUUID();
     }
 
-    // Alternativa para navegadores sin randomUUID.
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
       /[xy]/g,
       c => {
@@ -507,6 +507,13 @@
           <button type="button" data-toggle="${escapar(p.id)}">
             ${p.agotado ? 'Marcar disponible' : 'Marcar agotado'}
           </button>
+
+          <button
+            type="button"
+            class="danger"
+            data-delete="${escapar(p.id)}">
+            Eliminar
+          </button>
         </div>
       </article>
     `).join('');
@@ -520,6 +527,12 @@
     list.querySelectorAll('[data-toggle]').forEach(btn => {
       btn.addEventListener('click', () => {
         cambiarEstado(btn.dataset.toggle);
+      });
+    });
+
+    list.querySelectorAll('[data-delete]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        eliminarProducto(btn.dataset.delete);
       });
     });
   }
@@ -579,7 +592,6 @@
     $('#productStatus').value =
       p.agotado ? 'agotado' : 'disponible';
 
-    // Campo opcional: se utiliza si existe en admin.html.
     const precioUSD = $('#productPriceUSD');
     if (precioUSD) {
       precioUSD.value = p.precioUSD === '' ? '' : p.precioUSD;
@@ -717,7 +729,6 @@
       return;
     }
 
-    // La columna id de Supabase es UUID.
     const id = state.editandoId || generarUUID();
 
     setBusy(true, 'Guardando…');
@@ -815,6 +826,72 @@
     );
 
     await cargarProductos();
+  }
+
+  /* =========================================================
+     ELIMINAR PRODUCTOS
+     ========================================================= */
+
+  async function eliminarProducto(id) {
+    const producto = state.productos.find(item => item.id === id);
+    if (!producto) return;
+
+    const confirmar = window.confirm(
+      `¿Seguro que deseas eliminar "${producto.nombre}"?\n\n` +
+      'Esta acción no se puede deshacer.'
+    );
+
+    if (!confirmar) return;
+
+    const botones = Array.from(
+      document.querySelectorAll('[data-delete]')
+    ).filter(btn => btn.dataset.delete === id);
+
+    botones.forEach(btn => {
+      btn.disabled = true;
+      btn.textContent = 'Eliminando…';
+    });
+
+    try {
+      const { error } = await supabaseClient
+        .from('products')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
+      state.productos = state.productos.filter(
+        item => item.id !== id
+      );
+
+      renderProductos();
+
+      mostrarMensaje(
+        `Producto "${producto.nombre}" eliminado correctamente.`,
+        'success'
+      );
+
+      if (state.editandoId === id) {
+        limpiarFormulario();
+      }
+
+    } catch (error) {
+      console.error('[Kprichito Admin] Error eliminando producto:', error);
+
+      mostrarMensaje(
+        error.message || 'No se pudo eliminar el producto.',
+        'error'
+      );
+
+      try {
+        await cargarProductos();
+      } catch (reloadError) {
+        console.error(
+          '[Kprichito Admin] Error recargando productos:',
+          reloadError
+        );
+      }
+    }
   }
 
   /* =========================================================
@@ -940,8 +1017,6 @@
         search.has('code');
 
       if (enlaceRecuperacion) {
-        // Supabase procesará el enlace y notificará
-        // PASSWORD_RECOVERY mediante onAuthStateChange.
         mostrarFormularioRecuperacion();
       } else {
         comprobarAdmin().catch(error => {
