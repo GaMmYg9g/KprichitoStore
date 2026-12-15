@@ -1,3 +1,4 @@
+
 /* =====================================================
    KPRICHITO · Lógica principal
    ===================================================== */
@@ -8,35 +9,34 @@ const CONFIG = {
   telefono:      '+53 53008408',
   whatsapp:      '5353008408',
   whatsappCanal: 'https://chat.whatsapp.com/JjQmI1xKxIpEnNySjFokpf',
-  
-  /* Deja vacíos estos campos si no quieres que aparezcan */
-  instagram:     'https://www.instagram.com/kprichito_oficial?rpxt=ZmRqcWxtaDl5NzA3&utm_source=qr', 
+
+  instagram:     'https://www.instagram.com/kprichito_oficial?rpxt=ZmRqcWxtaDl5NzA3&utm_source=qr',
   maps:          '',
-  direccion:     'Calle Libertad entre Maceo y H. Castillo 60B. Ciego de Ávila.' 
+  direccion:     'Calle Libertad entre Maceo y H. Castillo 60B. Ciego de Ávila.'
 };
 
 /* ---------- Estado de la app ---------- */
 const estado = {
-  seccion:   localStorage.getItem('kp_seccion')   || 'articulos',
+  seccion: localStorage.getItem('kp_seccion') || 'articulos',
   categoria: localStorage.getItem('kp_categoria') || 'juguetes'
 };
 
 /* ---------- Claves de almacenamiento ---------- */
 const CARRITO_KEY = 'kp_carrito';
 
-/* ---------- Etiquetas de categorías ---------- */
-const CATEGORIAS_LABEL = {
-  juguetes:   'Juguetes',
-  regalos:    'Regalos',
-  cumpleanos: 'Cumpleaños',
-  escuela:    'Escuela'
-};
+/* ---------- Etiquetas dinámicas de categorías ---------- */
+function obtenerEtiquetaCategoria(slug) {
+  const categorias = window.KPRICHITO_CATEGORIAS || [];
+  const encontrada = categorias.find(c => c.slug === slug);
+
+  return encontrada?.name || slug || 'Otros';
+}
 
 /* ---------- Monedas permitidas ---------- */
 const MONEDAS = ['CUP', 'USD'];
 
 /* ---------- Helpers ---------- */
-const $  = (sel) => document.querySelector(sel);
+const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
 const PLACEHOLDER =
@@ -91,8 +91,8 @@ function calcularPrecios(prod) {
   let tieneRebaja = false;
 
   if (prod.rebaja) {
-    const tipo    = String(prod.rebaja.tipo || '').toLowerCase();
-    const valor   = Number(prod.rebaja.valor);
+    const tipo = String(prod.rebaja.tipo || '').toLowerCase();
+    const valor = Number(prod.rebaja.valor);
     const cupFijo = Number(prod.rebaja.cupFijo);
     let aplicoDescuento = false;
     let motivo = '';
@@ -149,7 +149,10 @@ function crearImagen(src, alt, esAmpliable = true) {
   img.src = src;
   img.alt = alt || '';
   img.loading = 'lazy';
-  img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; };
+  img.onerror = () => {
+    img.onerror = null;
+    img.src = PLACEHOLDER;
+  };
 
   if (esAmpliable) {
     img.addEventListener('click', (e) => {
@@ -190,12 +193,12 @@ function escapeHtml(str) {
 
 function formatearFecha() {
   const ahora = new Date();
-  const dias  = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const d  = dias[ahora.getDay()];
-  const n  = ahora.getDate();
+  const d = dias[ahora.getDay()];
+  const n = ahora.getDate();
   const me = meses[ahora.getMonth()];
-  const a  = ahora.getFullYear();
+  const a = ahora.getFullYear();
   const hh = String(ahora.getHours()).padStart(2, '0');
   const mm = String(ahora.getMinutes()).padStart(2, '0');
   return `${d}, ${n} de ${me} de ${a} · ${hh}:${mm}`;
@@ -277,7 +280,11 @@ function configurarScrollSubNav() {
 
 function actualizarSubNav() {
   const subNav = document.querySelector('.sub-nav');
-  const buscando = $('#searchInput').value.trim().length > 0;
+  const searchInput = $('#searchInput');
+
+  if (!subNav || !searchInput) return;
+
+  const buscando = searchInput.value.trim().length > 0;
 
   if (estado.seccion === 'articulos' && !buscando) {
     subNav.classList.remove('hidden');
@@ -561,6 +568,8 @@ function prepararBloques(lista) {
 
 function renderProductos(categoria) {
   const grid = $('#grid-productos');
+  if (!grid) return;
+
   grid.innerHTML = '';
 
   const lista = PRODUCTOS[categoria] || [];
@@ -691,6 +700,8 @@ function crearCardProducto(prod, catLabel) {
 
 function renderOfertas() {
   const grid = $('#grid-ofertas');
+  if (!grid) return;
+
   grid.innerHTML = '';
 
   OFERTAS.forEach(par => {
@@ -737,7 +748,7 @@ function buscarTodo(query) {
   const resultados = [];
 
   Object.entries(PRODUCTOS).forEach(([cat, lista]) => {
-    const catLabel = CATEGORIAS_LABEL[cat] || cat;
+    const catLabel = obtenerEtiquetaCategoria(cat);
 
     lista.forEach(p => {
       const calc = calcularPrecios(p);
@@ -896,17 +907,17 @@ function cambiarSeccion(nombre) {
 }
 
 function cambiarCategoria(cat) {
-  estado.categoria = cat;
-  localStorage.setItem('kp_categoria', cat);
+  estado.categoria = cat || '';
+  localStorage.setItem('kp_categoria', estado.categoria);
 
   $$('.sub-btn').forEach(b =>
-    b.classList.toggle('active', b.dataset.cat === cat)
+    b.classList.toggle('active', b.dataset.cat === estado.categoria)
   );
 
   const subNav = document.querySelector('.sub-nav');
   if (subNav) subNav.classList.remove('oculto');
 
-  renderProductos(cat);
+  renderProductos(estado.categoria);
 }
 
 let compraActual = null;
@@ -1057,7 +1068,7 @@ function configurarFAB() {
   else igBtn.style.display = 'none';
 
   $('#infoPanel [data-net="whatsapp"]').href = `https://wa.me/${CONFIG.whatsapp}`;
-  
+
   const canalBtn = $('#infoPanel [data-net="whatsapp-canal"]');
   if (CONFIG.whatsappCanal) canalBtn.href = CONFIG.whatsappCanal;
   else canalBtn.style.display = 'none';
@@ -1155,20 +1166,18 @@ function animarConfeti() {
 }
 
 /* =====================================================
-   INSTALACIÓN PWA (Optimizado para Instalar Directo)
+   INSTALACIÓN PWA
    ===================================================== */
 let deferredPrompt = null;
 
-// Capturamos la señal del navegador LO ANTES POSIBLE
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
-  deferredPrompt = e; // Guardamos la señal
+  deferredPrompt = e;
 });
 
 function configurarInstalacion() {
   const btn = $('#installBtn');
 
-  // Si ya está instalada, ocultar el botón
   if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
     btn.classList.add('hidden');
     return;
@@ -1176,23 +1185,19 @@ function configurarInstalacion() {
 
   btn.addEventListener('click', async () => {
     if (deferredPrompt) {
-      // Lanzamos la ventana nativa de instalación
       deferredPrompt.prompt();
-      
+
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
         mostrarToast('¡Instalando aplicación!');
       }
-      
-      // Limpiamos la señal porque solo se puede usar una vez
+
       deferredPrompt = null;
     } else {
-      // Mensaje mejorado con instrucciones y mayor duración (6 segundos)
       mostrarToast('Para instalar: abre el menú de tu navegador (los 3 puntos ⋮ o el botón Compartir) y selecciona "Instalar app" o "Añadir a pantalla de inicio".', 6000);
     }
   });
 
-  // Si se instala con éxito, ocultamos el botón
   window.addEventListener('appinstalled', () => {
     btn.classList.add('hidden');
     deferredPrompt = null;
@@ -1214,10 +1219,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const hoy = new Date();
   const mesActual = hoy.getMonth();
   const diaActual = hoy.getDate();
-  
-  // TEMA NAVIDAD (Activo en Diciembre y primeros 6 días de Enero)
-  const esNavidad = true; /* Cambia a: (mesActual === 11) || (mesActual === 0 && diaActual <= 6) cuando termine la temporada */
-  
+
+  const esNavidad = true;
+
   if (esNavidad) {
     const linkNavidad = document.createElement('link');
     linkNavidad.rel = 'stylesheet';
@@ -1241,9 +1245,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     })
   );
 
-  $$('.sub-btn').forEach(b =>
-    b.addEventListener('click', () => cambiarCategoria(b.dataset.cat))
-  );
+  /*
+   * Los botones de categoría ahora se crean dinámicamente
+   * desde Supabase. catalogo.js se encarga de sus clics
+   * mediante delegación de eventos.
+   *
+   * No añadir aquí listeners individuales: podrían
+   * duplicar los eventos al reconstruirse la navegación.
+   */
 
   let searchTimer;
   searchInput.addEventListener('input', (e) => {
@@ -1332,9 +1341,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   ajustarAlturaHeader();
   window.addEventListener('resize', ajustarAlturaHeader);
 
-  // Esperar a que Supabase termine de cargar productos y ofertas.
+  // Esperar a que Supabase termine de cargar categorías y productos.
   if (typeof catalogoListo !== 'undefined') {
     await catalogoListo;
+  }
+
+  // Validar la categoría guardada: puede haber sido eliminada
+  // o desactivada desde el panel de administración.
+  const categoriasActivas = window.KPRICHITO_CATEGORIAS || [];
+  const categoriaGuardadaExiste = categoriasActivas.some(
+    c => c.slug === estado.categoria
+  );
+
+  if (!categoriaGuardadaExiste) {
+    estado.categoria = categoriasActivas[0]?.slug || '';
+    localStorage.setItem('kp_categoria', estado.categoria);
   }
 
   cambiarSeccion(estado.seccion);
