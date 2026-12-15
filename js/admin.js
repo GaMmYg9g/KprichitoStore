@@ -1,16 +1,17 @@
 
 /* =========================================================
    KPRICHITO · PANEL DE ADMINISTRACIÓN
+   Compatible con la tabla products de Supabase (11 columnas).
    Productos: crear, editar, cambiar estado y subir imágenes.
    Recuperación de contraseña dentro de admin.html.
-   Requiere: supabase-config.js cargado antes que este archivo.
    ========================================================= */
 
 (() => {
   'use strict';
 
   const BUCKET = 'product-images';
-  const URL_ADMIN = 'https://gammyg9g.github.io/KprichitoStore/admin.html';
+  const URL_ADMIN =
+    'https://gammyg9g.github.io/KprichitoStore/admin.html';
 
   const CATEGORIAS = [
     { value: 'juguetes', label: 'Juguetes' },
@@ -19,7 +20,7 @@
     { value: 'escuela', label: 'Escuela' }
   ];
 
-  const $ = (selector) => document.querySelector(selector);
+  const $ = selector => document.querySelector(selector);
 
   const state = {
     productos: [],
@@ -29,8 +30,13 @@
     recuperacionActiva: false
   };
 
+  /* =========================================================
+     UTILIDADES
+     ========================================================= */
+
   function mostrarMensaje(texto, tipo = 'info') {
     const el = $('#adminMessage');
+
     if (!el) {
       alert(texto);
       return;
@@ -46,18 +52,8 @@
     if (el) el.hidden = true;
   }
 
-  function setBusy(busy, texto) {
-    const btn = $('#saveProductBtn');
-    if (!btn) return;
-
-    btn.disabled = busy;
-    btn.textContent = busy
-      ? (texto || 'Guardando…')
-      : (state.editandoId ? 'Guardar cambios' : 'Crear producto');
-  }
-
   function escapar(texto) {
-    return String(texto ?? '').replace(/[&<>"']/g, (c) => ({
+    return String(texto ?? '').replace(/[&<>"']/g, c => ({
       '&': '&amp;',
       '<': '&lt;',
       '>': '&gt;',
@@ -66,22 +62,20 @@
     })[c]);
   }
 
-  function slug(texto) {
-    return String(texto || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 36) || 'producto';
-  }
+  function generarUUID() {
+    if (crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
 
-  function generarId(nombre) {
-    const sufijo = (crypto.randomUUID
-      ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
-      : Math.random().toString(36).slice(2, 10));
-
-    return `${slug(nombre)}-${sufijo}`;
+    // Alternativa para navegadores sin randomUUID.
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
+      /[xy]/g,
+      c => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      }
+    );
   }
 
   function validarCliente() {
@@ -92,8 +86,26 @@
     }
   }
 
+  function setBusy(busy, texto) {
+    const btn = $('#saveProductBtn');
+    if (!btn) return;
+
+    btn.disabled = busy;
+    btn.textContent = busy
+      ? (texto || 'Guardando…')
+      : (state.editandoId
+        ? 'Guardar cambios'
+        : 'Crear producto');
+  }
+
+  function etiquetaCategoria(value) {
+    return CATEGORIAS.find(c => c.value === value)?.label ||
+      value ||
+      'Sin categoría';
+  }
+
   /* =========================================================
-     LOGIN Y SESIÓN
+     LOGIN Y ADMINISTRADORES
      ========================================================= */
 
   function mostrarLogin() {
@@ -124,10 +136,10 @@
   function mostrarFormularioRecuperacion() {
     state.recuperacionActiva = true;
 
+    const login = $('#adminLogin');
+    const panel = $('#adminPanel');
     const loginSection = $('#loginSection');
     const resetSection = $('#resetPasswordSection');
-    const panel = $('#adminPanel');
-    const login = $('#adminLogin');
 
     if (login) login.hidden = false;
     if (panel) panel.hidden = true;
@@ -174,10 +186,12 @@
 
     if (!data) {
       await supabaseClient.auth.signOut();
+
       mostrarMensaje(
         'Esta cuenta no tiene permisos de administrador.',
         'error'
       );
+
       mostrarLogin();
       return false;
     }
@@ -197,7 +211,10 @@
     const btn = $('#loginBtn');
 
     if (!email || !password) {
-      mostrarMensaje('Escribe tu correo y contraseña.', 'error');
+      mostrarMensaje(
+        'Escribe tu correo y contraseña.',
+        'error'
+      );
       return;
     }
 
@@ -207,10 +224,11 @@
     }
 
     try {
-      const { error } = await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
+      const { error } =
+        await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
 
       if (error) throw error;
 
@@ -238,8 +256,6 @@
     }
 
     state.productos = [];
-    state.recuperacionActiva = false;
-
     mostrarLogin();
     mostrarMensaje('Sesión cerrada.', 'success');
   }
@@ -256,7 +272,7 @@
 
     if (!email) {
       mostrarMensaje(
-        'Escribe tu correo electrónico en el campo de inicio de sesión.',
+        'Escribe tu correo en el campo de inicio de sesión.',
         'error'
       );
       $('#loginEmail')?.focus();
@@ -269,23 +285,21 @@
     }
 
     try {
-      const { error } = await supabaseClient.auth.resetPasswordForEmail(
-        email,
-        {
+      const { error } =
+        await supabaseClient.auth.resetPasswordForEmail(email, {
           redirectTo: URL_ADMIN
-        }
-      );
+        });
 
       if (error) throw error;
 
       mostrarMensaje(
-        'Si el correo está registrado, recibirás un enlace para cambiar tu contraseña. Revisa también la carpeta de spam.',
+        'Si el correo está registrado, recibirás un enlace de recuperación. Revisa también la carpeta de spam.',
         'success'
       );
 
     } catch (error) {
       mostrarMensaje(
-        error.message || 'No se pudo enviar el correo de recuperación.',
+        error.message || 'No se pudo enviar el correo.',
         'error'
       );
     } finally {
@@ -301,7 +315,9 @@
     ocultarMensaje();
 
     const password = $('#newPassword')?.value || '';
-    const confirmacion = $('#confirmNewPassword')?.value || '';
+    const confirmacion =
+      $('#confirmNewPassword')?.value || '';
+
     const btn = $('#saveNewPasswordBtn');
 
     if (password.length < 6) {
@@ -335,8 +351,6 @@
       $('#newPassword').value = '';
       $('#confirmNewPassword').value = '';
 
-      state.recuperacionActiva = false;
-
       const { error: logoutError } =
         await supabaseClient.auth.signOut();
 
@@ -345,7 +359,7 @@
       volverAlLogin();
 
       mostrarMensaje(
-        '¡Contraseña actualizada correctamente! Ya puedes iniciar sesión con tu nueva contraseña.',
+        'Contraseña actualizada correctamente. Ya puedes iniciar sesión.',
         'success'
       );
 
@@ -363,8 +377,6 @@
   }
 
   async function cancelarRecuperacion() {
-    state.recuperacionActiva = false;
-
     try {
       await supabaseClient.auth.signOut();
     } catch (error) {
@@ -379,7 +391,7 @@
   }
 
   /* =========================================================
-     PRODUCTOS
+     PRODUCTOS: LECTURA
      ========================================================= */
 
   async function cargarProductos() {
@@ -392,18 +404,37 @@
 
     const { data, error } = await supabaseClient
       .from('products')
-      .select('id, category, data, position, updated_at')
-      .order('position', { ascending: true })
-      .order('updated_at', { ascending: false });
+      .select(`
+        id,
+        name,
+        description,
+        category,
+        price_cup,
+        price_usd,
+        image_url,
+        is_new,
+        is_sold_out,
+        created_at,
+        updated_at
+      `)
+      .order('created_at', { ascending: false });
 
     if (error) throw error;
 
     state.productos = (data || []).map(row => ({
       id: row.id,
+      nombre: row.name,
+      descripcion: row.description || '',
       category: row.category,
-      position: row.position || 0,
-      ...(row.data || {}),
-      agotado: Boolean(row.data?.agotado)
+      precioCUP: Number(row.price_cup || 0),
+      precioUSD: row.price_usd == null
+        ? ''
+        : Number(row.price_usd),
+      imagen: row.image_url || '',
+      nuevo: Boolean(row.is_new),
+      agotado: Boolean(row.is_sold_out),
+      created_at: row.created_at,
+      updated_at: row.updated_at
     }));
 
     renderProductos();
@@ -413,15 +444,21 @@
     const list = $('#productsList');
     if (!list) return;
 
-    const filtro = ($('#filterCategory')?.value || '').toLowerCase();
-    const busqueda = ($('#filterProducts')?.value || '')
-      .trim()
-      .toLowerCase();
+    const filtro =
+      ($('#filterCategory')?.value || '').toLowerCase();
+
+    const busqueda =
+      ($('#filterProducts')?.value || '')
+        .trim()
+        .toLowerCase();
 
     const encontrados = state.productos.filter(p => {
-      const coincideCategoria = !filtro || p.category === filtro;
+      const coincideCategoria =
+        !filtro || p.category === filtro;
+
       const texto =
-        `${p.nombre || ''} ${p.descripcion || ''}`.toLowerCase();
+        `${p.nombre || ''} ${p.descripcion || ''}`
+          .toLowerCase();
 
       return coincideCategoria && texto.includes(busqueda);
     });
@@ -434,20 +471,32 @@
 
     list.innerHTML = encontrados.map(p => `
       <article class="admin-product">
-        <img src="${escapar(p.imagen || '')}" alt=""
-          onerror="this.style.visibility='hidden'">
+        <img
+          src="${escapar(p.imagen)}"
+          alt=""
+          onerror="this.style.visibility='hidden'"
+        >
 
         <div class="admin-product-info">
-          <strong>${escapar(p.nombre || 'Producto sin nombre')}</strong>
+          <strong>
+            ${escapar(p.nombre || 'Producto sin nombre')}
+          </strong>
 
           <span>
-            ${escapar(etiquetaCategoria(p.category))} ·
-            $${Number(p.precioCUP || 0).toLocaleString('es')}
+            ${escapar(etiquetaCategoria(p.category))}
+            · $${p.precioCUP.toLocaleString('es')} CUP
           </span>
+
+          ${p.precioUSD !== ''
+            ? `<span>$${Number(p.precioUSD).toLocaleString('es')} USD</span>`
+            : ''
+          }
 
           <span class="${p.agotado ? 'status-out' : 'status-in'}">
             ${p.agotado ? 'Agotado' : 'Disponible'}
           </span>
+
+          ${p.nuevo ? '<span>Nuevo</span>' : ''}
         </div>
 
         <div class="admin-product-actions">
@@ -475,15 +524,12 @@
     });
   }
 
-  function etiquetaCategoria(value) {
-    return CATEGORIAS.find(c => c.value === value)?.label ||
-      value ||
-      'Sin categoría';
-  }
+  /* =========================================================
+     PRODUCTOS: FORMULARIO
+     ========================================================= */
 
   function limpiarFormulario() {
-    const form = $('#productForm');
-    if (form) form.reset();
+    $('#productForm')?.reset();
 
     state.editandoId = null;
     state.imagenActual = '';
@@ -525,13 +571,19 @@
     $('#productId').value = p.id;
     $('#productName').value = p.nombre || '';
     $('#productCategory').value = p.category || 'juguetes';
-    $('#productSubcategory').value = p.categoria || '';
-    $('#productGroup').value = p.productoMadre || '';
-    $('#productPrice').value = Number(p.precioCUP || 0);
+    $('#productPrice').value = p.precioCUP;
+
     $('#productDescription').value = p.descripcion || '';
-    $('#productNew').checked = Boolean(p.nuevo);
+    $('#productNew').checked = p.nuevo;
+
     $('#productStatus').value =
       p.agotado ? 'agotado' : 'disponible';
+
+    // Campo opcional: se utiliza si existe en admin.html.
+    const precioUSD = $('#productPriceUSD');
+    if (precioUSD) {
+      precioUSD.value = p.precioUSD === '' ? '' : p.precioUSD;
+    }
 
     const preview = $('#imagePreview');
 
@@ -540,9 +592,14 @@
       preview.hidden = false;
     }
 
-    $('#formTitle').textContent = 'Editar producto';
-    $('#saveProductBtn').textContent = 'Guardar cambios';
-    $('#cancelEditBtn').hidden = false;
+    const title = $('#formTitle');
+    if (title) title.textContent = 'Editar producto';
+
+    const btn = $('#saveProductBtn');
+    if (btn) btn.textContent = 'Guardar cambios';
+
+    const cancel = $('#cancelEditBtn');
+    if (cancel) cancel.hidden = false;
 
     ocultarMensaje();
 
@@ -552,12 +609,18 @@
     });
   }
 
-  async function subirImagen(file, productId) {
-    const extension = (file.name.split('.').pop() || 'jpg')
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '');
+  /* =========================================================
+     FOTOGRAFÍAS
+     ========================================================= */
 
-    const path = `${productId}/${Date.now()}.${extension}`;
+  async function subirImagen(file, productId) {
+    const extension =
+      (file.name.split('.').pop() || 'jpg')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const path =
+      `${productId}/${Date.now()}.${extension}`;
 
     const { error } = await supabaseClient.storage
       .from(BUCKET)
@@ -575,137 +638,6 @@
 
     return data.publicUrl;
   }
-
-  async function guardarProducto(event) {
-    event.preventDefault();
-    ocultarMensaje();
-
-    const nombre = $('#productName').value.trim();
-    const category = $('#productCategory').value;
-    const precio = Number($('#productPrice').value);
-
-    if (!nombre || !category ||
-        !Number.isFinite(precio) || precio < 0) {
-      mostrarMensaje(
-        'Completa el nombre, la sección y un precio válido.',
-        'error'
-      );
-      return;
-    }
-
-    const id = state.editandoId || generarId(nombre);
-
-    setBusy(true, 'Guardando…');
-
-    try {
-      let imagen = state.imagenActual;
-
-      if (state.archivoImagen) {
-        imagen = await subirImagen(state.archivoImagen, id);
-      }
-
-      if (!imagen) {
-        throw new Error(
-          'Selecciona una fotografía para el producto.'
-        );
-      }
-
-      const producto = {
-        nombre,
-        categoria:
-          $('#productSubcategory').value.trim() || category,
-        productoMadre: $('#productGroup').value.trim() || '',
-        precioCUP: precio,
-        imagen,
-        descripcion: $('#productDescription').value.trim(),
-        nuevo: $('#productNew').checked,
-        agotado: $('#productStatus').value === 'agotado'
-      };
-
-      const payload = {
-        id,
-        category,
-        data: producto,
-        updated_at: new Date().toISOString()
-      };
-
-      const { error } = await supabaseClient
-        .from('products')
-        .upsert(payload, { onConflict: 'id' });
-
-      if (error) throw error;
-
-      mostrarMensaje(
-        state.editandoId
-          ? 'Producto actualizado correctamente.'
-          : 'Producto creado correctamente.',
-        'success'
-      );
-
-      limpiarFormulario();
-      await cargarProductos();
-
-    } catch (error) {
-      mostrarMensaje(
-        error.message || 'No se pudo guardar el producto.',
-        'error'
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function cambiarEstado(id) {
-    const p = state.productos.find(item => item.id === id);
-    if (!p) return;
-
-    const nuevoEstado = !p.agotado;
-
-    const { error } = await supabaseClient
-      .from('products')
-      .update({
-        data: {
-          ...extraerDatos(p),
-          agotado: nuevoEstado
-        },
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', id);
-
-    if (error) {
-      mostrarMensaje(
-        error.message || 'No se pudo cambiar el estado.',
-        'error'
-      );
-      return;
-    }
-
-    mostrarMensaje(
-      nuevoEstado
-        ? 'Producto marcado como agotado.'
-        : 'Producto disponible nuevamente.',
-      'success'
-    );
-
-    await cargarProductos();
-  }
-
-  function extraerDatos(p) {
-    return {
-      nombre: p.nombre,
-      categoria: p.categoria,
-      productoMadre: p.productoMadre || '',
-      precioCUP: Number(p.precioCUP || 0),
-      imagen: p.imagen || '',
-      descripcion: p.descripcion || '',
-      nuevo: Boolean(p.nuevo),
-      agotado: Boolean(p.agotado)
-    };
-  }
-
-  /* =========================================================
-     IMÁGENES
-     ========================================================= */
 
   function configurarSelectorImagen() {
     const input = $('#productImage');
@@ -750,7 +682,143 @@
   }
 
   /* =========================================================
-     CATEGORÍAS
+     PRODUCTOS: GUARDAR
+     ========================================================= */
+
+  async function guardarProducto(event) {
+    event.preventDefault();
+    ocultarMensaje();
+
+    const nombre = $('#productName')?.value.trim();
+    const category = $('#productCategory')?.value;
+    const precio = Number($('#productPrice')?.value);
+
+    const precioUSDInput = $('#productPriceUSD');
+    const precioUSDTexto = precioUSDInput?.value.trim() || '';
+
+    const precioUSD = precioUSDTexto === ''
+      ? null
+      : Number(precioUSDTexto);
+
+    if (!nombre || !category ||
+        !Number.isFinite(precio) || precio < 0) {
+      mostrarMensaje(
+        'Completa el nombre, la sección y un precio CUP válido.',
+        'error'
+      );
+      return;
+    }
+
+    if (
+      precioUSD !== null &&
+      (!Number.isFinite(precioUSD) || precioUSD < 0)
+    ) {
+      mostrarMensaje('El precio USD no es válido.', 'error');
+      return;
+    }
+
+    // La columna id de Supabase es UUID.
+    const id = state.editandoId || generarUUID();
+
+    setBusy(true, 'Guardando…');
+
+    try {
+      let imagen = state.imagenActual;
+
+      if (state.archivoImagen) {
+        imagen = await subirImagen(state.archivoImagen, id);
+      }
+
+      if (!imagen) {
+        throw new Error(
+          'Selecciona una fotografía para el producto.'
+        );
+      }
+
+      const payload = {
+        id,
+        name: nombre,
+        description:
+          $('#productDescription')?.value.trim() || '',
+        category,
+        price_cup: precio,
+        price_usd: precioUSD,
+        image_url: imagen,
+        is_new: Boolean($('#productNew')?.checked),
+        is_sold_out:
+          $('#productStatus')?.value === 'agotado',
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await supabaseClient
+        .from('products')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error) throw error;
+
+      const estabaEditando = Boolean(state.editandoId);
+
+      limpiarFormulario();
+
+      mostrarMensaje(
+        estabaEditando
+          ? 'Producto actualizado correctamente.'
+          : 'Producto creado correctamente.',
+        'success'
+      );
+
+      await cargarProductos();
+
+    } catch (error) {
+      console.error('[Kprichito Admin]', error);
+
+      mostrarMensaje(
+        error.message || 'No se pudo guardar el producto.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* =========================================================
+     CAMBIAR DISPONIBILIDAD
+     ========================================================= */
+
+  async function cambiarEstado(id) {
+    const p = state.productos.find(item => item.id === id);
+    if (!p) return;
+
+    const nuevoEstado = !p.agotado;
+
+    const { error } = await supabaseClient
+      .from('products')
+      .update({
+        is_sold_out: nuevoEstado,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id);
+
+    if (error) {
+      mostrarMensaje(
+        error.message || 'No se pudo cambiar el estado.',
+        'error'
+      );
+      return;
+    }
+
+    mostrarMensaje(
+      nuevoEstado
+        ? 'Producto marcado como agotado.'
+        : 'Producto disponible nuevamente.',
+      'success'
+    );
+
+    await cargarProductos();
+  }
+
+  /* =========================================================
+     CATEGORÍAS Y FILTROS
      ========================================================= */
 
   function configurarCategorias() {
@@ -773,7 +841,7 @@
   }
 
   /* =========================================================
-     INICIALIZACIÓN
+     RECUPERACIÓN Y EVENTOS DE AUTENTICACIÓN
      ========================================================= */
 
   function configurarRecuperacion() {
@@ -794,17 +862,22 @@
   }
 
   function escucharAutenticacion() {
-    supabaseClient.auth.onAuthStateChange((event, session) => {
+    supabaseClient.auth.onAuthStateChange(event => {
       if (event === 'PASSWORD_RECOVERY') {
         mostrarFormularioRecuperacion();
         return;
       }
 
-      if (event === 'SIGNED_OUT' && !state.recuperacionActiva) {
+      if (event === 'SIGNED_OUT' &&
+          !state.recuperacionActiva) {
         mostrarLogin();
       }
     });
   }
+
+  /* =========================================================
+     INICIALIZACIÓN
+     ========================================================= */
 
   function iniciar() {
     try {
@@ -852,12 +925,8 @@
 
       configurarSelectorImagen();
       configurarRecuperacion();
-
-      // Escuchar primero los eventos de Supabase.
       escucharAutenticacion();
 
-      // Evitar abrir el panel normal mientras se procesa
-      // un enlace de recuperación de contraseña.
       const hash = new URLSearchParams(
         window.location.hash.replace(/^#/, '')
       );
@@ -870,7 +939,11 @@
         hash.get('type') === 'recovery' ||
         search.has('code');
 
-      if (!enlaceRecuperacion) {
+      if (enlaceRecuperacion) {
+        // Supabase procesará el enlace y notificará
+        // PASSWORD_RECOVERY mediante onAuthStateChange.
+        mostrarFormularioRecuperacion();
+      } else {
         comprobarAdmin().catch(error => {
           console.error('[Kprichito Admin]', error);
 
