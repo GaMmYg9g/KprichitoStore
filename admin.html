@@ -24,7 +24,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: system-ui, sans-serif;
     }
 
     header {
@@ -41,7 +41,6 @@
 
     header h1 { margin: 0; font-size: 1.45rem; }
     header p { margin: 5px 0 0; color: #e6dced; font-size: .9rem; }
-
     main { padding: 22px 0 48px; }
 
     .panel, .login-card {
@@ -59,6 +58,11 @@
       margin: 0 0 16px;
       color: var(--purple-dark);
       font-size: 1.2rem;
+    }
+
+    h3 {
+      margin: 12px 0;
+      color: var(--purple-dark);
     }
 
     .muted, .admin-muted {
@@ -79,7 +83,7 @@
       border: 1px solid #d9d0e1;
       border-radius: 10px;
       padding: 10px 12px;
-      background: #fff;
+      background: white;
       color: var(--text);
       font: inherit;
       outline: none;
@@ -159,7 +163,8 @@
       margin-top: 18px;
     }
 
-    #imagePreview {
+    #imagePreview,
+    .offer-preview {
       display: block;
       max-width: 150px;
       max-height: 150px;
@@ -245,6 +250,67 @@
       font-size: .82rem;
     }
 
+    /* OFERTAS */
+
+    .offer-editor {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      padding: 15px;
+      margin: 16px 0;
+      background: #fcfaff;
+    }
+
+    .offer-pair {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 12px 0;
+    }
+
+    .offer-pair-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .offer-item {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .offer-item img {
+      width: 100%;
+      height: 130px;
+      object-fit: contain;
+      background: #f5f2f8;
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+
+    .offer-item p {
+      margin: 5px 0;
+      font-size: .88rem;
+      color: var(--muted);
+    }
+
+    .offer-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .offer-actions button {
+      flex: 1;
+      min-width: 100px;
+    }
+
+    .offer-item .check-row {
+      margin-top: 12px;
+    }
+
     footer {
       text-align: center;
       color: var(--muted);
@@ -254,7 +320,10 @@
 
     @media (max-width: 620px) {
       .panel, .login-card { padding: 16px; }
-      .form-grid, .filters { grid-template-columns: 1fr; }
+      .form-grid, .filters, .offer-pair-grid {
+        grid-template-columns: 1fr;
+      }
+
       .span-2 { grid-column: auto; }
 
       .admin-product {
@@ -281,7 +350,7 @@
   <header>
     <div class="header-inner">
       <h1>Kprichito · Administración</h1>
-      <p>Gestión de productos de la tienda</p>
+      <p>Gestión de productos y ofertas de la tienda</p>
     </div>
   </header>
 
@@ -297,7 +366,6 @@
 
     <!-- INICIO DE SESIÓN -->
     <section id="adminLogin" class="login-wrap">
-
       <div class="login-card">
 
         <div id="loginSection">
@@ -307,7 +375,6 @@
           </p>
 
           <form id="loginForm">
-
             <label for="loginEmail">Correo electrónico</label>
             <input
               id="loginEmail"
@@ -325,7 +392,6 @@
             <button id="loginBtn" class="full" type="submit">
               Iniciar sesión
             </button>
-
           </form>
 
           <button
@@ -338,15 +404,12 @@
 
         <!-- RECUPERACIÓN DE CONTRASEÑA -->
         <section id="resetPasswordSection" hidden>
-
           <h2>Crear nueva contraseña</h2>
-
           <p class="muted">
             Introduce y confirma tu nueva contraseña.
           </p>
 
           <form id="resetPasswordForm">
-
             <label for="newPassword">Nueva contraseña</label>
             <input
               id="newPassword"
@@ -358,7 +421,6 @@
             <label for="confirmNewPassword">
               Confirmar nueva contraseña
             </label>
-
             <input
               id="confirmNewPassword"
               type="password"
@@ -372,7 +434,6 @@
               type="submit">
               Guardar contraseña
             </button>
-
           </form>
 
           <button
@@ -381,7 +442,6 @@
             type="button">
             Volver al inicio de sesión
           </button>
-
         </section>
 
       </div>
@@ -391,10 +451,9 @@
     <section id="adminPanel" hidden>
 
       <div class="panel">
-
         <div class="topbar">
           <div>
-            <h2>Panel de productos</h2>
+            <h2>Panel de administración</h2>
             <div class="muted">
               Sesión: <span id="adminEmail"></span>
             </div>
@@ -411,26 +470,19 @@
         <button id="newProductBtn" type="button">
           ＋ Crear producto
         </button>
-
       </div>
 
       <!-- FORMULARIO DE PRODUCTOS -->
       <section class="panel" id="productFormSection">
-
         <h2 id="formTitle">Crear producto</h2>
 
         <form id="productForm">
-
           <input id="productId" type="hidden">
 
           <div class="form-grid">
-
             <div class="span-2">
               <label for="productName">Nombre del producto *</label>
-              <input
-                id="productName"
-                maxlength="140"
-                required>
+              <input id="productName" maxlength="140" required>
             </div>
 
             <div>
@@ -470,16 +522,14 @@
               <label for="productImage">
                 Fotografía del producto *
               </label>
-
               <input
                 id="productImage"
                 type="file"
                 accept="image/*">
 
               <p class="muted">
-                Tamaño máximo: 8 MB.
-                Al editar, puedes dejarlo vacío para conservar
-                la fotografía actual.
+                Tamaño máximo: 8 MB. Al editar, puedes dejarlo
+                vacío para conservar la fotografía actual.
               </p>
 
               <img
@@ -490,7 +540,6 @@
 
             <div>
               <label for="productStatus">Disponibilidad *</label>
-
               <select id="productStatus">
                 <option value="disponible">Disponible</option>
                 <option value="agotado">Agotado</option>
@@ -501,11 +550,9 @@
               <input id="productNew" type="checkbox">
               <label for="productNew">Marcar como nuevo</label>
             </div>
-
           </div>
 
           <div class="form-actions">
-
             <button id="saveProductBtn" type="submit">
               Crear producto
             </button>
@@ -517,19 +564,15 @@
               hidden>
               Cancelar edición
             </button>
-
           </div>
-
         </form>
       </section>
 
       <!-- LISTADO DE PRODUCTOS -->
       <section class="panel">
-
         <h2>Productos registrados</h2>
 
         <div class="filters">
-
           <select
             id="filterCategory"
             aria-label="Filtrar por sección">
@@ -540,17 +583,161 @@
             type="search"
             placeholder="Buscar producto…"
             aria-label="Buscar producto">
-
         </div>
 
         <div id="productsList">
           <p class="admin-muted">Cargando productos…</p>
         </div>
+      </section>
+
+      <!-- ADMINISTRACIÓN DE OFERTAS -->
+      <section class="panel" id="offersAdminSection">
+
+        <div class="topbar">
+          <div>
+            <h2>Administrar ofertas</h2>
+            <p class="muted">
+              Crea y modifica parejas de artículos Cara y Barata.
+            </p>
+          </div>
+        </div>
+
+        <button id="newOfferBtn" type="button">
+          ＋ Crear pareja de ofertas
+        </button>
+
+        <!-- FORMULARIO DE OFERTAS -->
+        <div id="offerFormSection" class="offer-editor" hidden>
+
+          <h3 id="offerFormTitle">Crear pareja de ofertas</h3>
+
+          <form id="offerForm">
+
+            <input id="offerPairId" type="hidden">
+
+            <div class="form-grid">
+              <div>
+                <label for="offerPosition">Posición *</label>
+                <input
+                  id="offerPosition"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required>
+              </div>
+            </div>
+
+            <div class="offer-pair-grid">
+
+              <!-- ARTÍCULO CARA -->
+              <div class="offer-item">
+                <h3>Oferta Cara</h3>
+
+                <label for="offerCaraPrice">Precio (CUP) *</label>
+                <input
+                  id="offerCaraPrice"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required>
+
+                <label for="offerCaraImage">Fotografía *</label>
+                <input
+                  id="offerCaraImage"
+                  type="file"
+                  accept="image/*">
+
+                <p class="muted">
+                  Si editas, puedes conservar la fotografía actual.
+                </p>
+
+                <img
+                  id="offerCaraPreview"
+                  class="offer-preview"
+                  alt="Vista previa oferta Cara"
+                  hidden>
+
+                <div class="check-row">
+                  <input id="offerCaraNew" type="checkbox">
+                  <label for="offerCaraNew">Marcar como nuevo</label>
+                </div>
+
+                <label for="offerCaraStatus">Disponibilidad</label>
+                <select id="offerCaraStatus">
+                  <option value="disponible">Disponible</option>
+                  <option value="agotado">Agotado</option>
+                </select>
+              </div>
+
+              <!-- ARTÍCULO BARATA -->
+              <div class="offer-item">
+                <h3>Oferta Barata</h3>
+
+                <label for="offerBarataPrice">Precio (CUP) *</label>
+                <input
+                  id="offerBarataPrice"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required>
+
+                <label for="offerBarataImage">Fotografía *</label>
+                <input
+                  id="offerBarataImage"
+                  type="file"
+                  accept="image/*">
+
+                <p class="muted">
+                  Si editas, puedes conservar la fotografía actual.
+                </p>
+
+                <img
+                  id="offerBarataPreview"
+                  class="offer-preview"
+                  alt="Vista previa oferta Barata"
+                  hidden>
+
+                <div class="check-row">
+                  <input id="offerBarataNew" type="checkbox">
+                  <label for="offerBarataNew">Marcar como nuevo</label>
+                </div>
+
+                <label for="offerBarataStatus">Disponibilidad</label>
+                <select id="offerBarataStatus">
+                  <option value="disponible">Disponible</option>
+                  <option value="agotado">Agotado</option>
+                </select>
+              </div>
+
+            </div>
+
+            <div class="form-actions">
+              <button id="saveOfferBtn" type="submit">
+                Crear pareja
+              </button>
+
+              <button
+                id="cancelOfferEditBtn"
+                class="secondary"
+                type="button"
+                hidden>
+                Cancelar
+              </button>
+            </div>
+
+          </form>
+        </div>
+
+        <!-- LISTADO DE PAREJAS -->
+        <h3>Parejas registradas</h3>
+
+        <div id="offersList">
+          <p class="admin-muted">Cargando ofertas…</p>
+        </div>
 
       </section>
 
     </section>
-
   </main>
 
   <footer>
