@@ -570,6 +570,10 @@
     );
   }
 
+  /* =========================================================
+     CAMBIO DE CATEGORÍA
+     ========================================================= */
+
   function abrirSeccionAdmin(slug) {
     const categoria = state.categorias.find(
       c => c.slug === slug && c.is_active
@@ -581,6 +585,12 @@
 
     const filter = $('#filterCategory');
     if (filter) filter.value = slug;
+
+    // Mantener sincronizada la categoría del formulario.
+    const selectorProducto = $('#productCategory');
+    if (selectorProducto) {
+      selectorProducto.value = slug;
+    }
 
     const offersSection = $('#offersSection');
     if (offersSection) offersSection.hidden = true;
@@ -876,8 +886,7 @@
 
     try {
       if (editId) {
-        // Al renombrar conservamos el slug para no romper
-        // los productos que ya utilizan esa categoría.
+        // Conservamos el slug para no romper los productos existentes.
         const { error } = await supabaseClient
           .from('categories')
           .update({ name: nombre })
@@ -1017,8 +1026,7 @@
         btn.textContent = 'Comprobando…';
       });
 
-      // Comprobamos directamente en Supabase.
-      // No dependemos de los productos guardados en memoria.
+      // Consultamos directamente Supabase antes de eliminar.
       const { data, error } = await supabaseClient
         .from('products')
         .select('id')
@@ -1237,6 +1245,15 @@
      ========================================================= */
 
   function limpiarFormulario() {
+    // Conservar la categoría seleccionada antes del reset.
+    const selector = $('#productCategory');
+
+    const categoriaConservar =
+      state.categoriaActiva ||
+      selector?.value ||
+      state.categorias.find(c => c.is_active)?.slug ||
+      '';
+
     $('#productForm')?.reset();
 
     state.editandoId = null;
@@ -1264,6 +1281,17 @@
 
     const cancel = $('#cancelEditBtn');
     if (cancel) cancel.hidden = true;
+
+    // Restaurar la categoría que estaba seleccionada.
+    if (
+      selector &&
+      categoriaConservar &&
+      [...selector.options].some(
+        option => option.value === categoriaConservar
+      )
+    ) {
+      selector.value = categoriaConservar;
+    }
 
     ocultarMensaje();
   }
@@ -1583,15 +1611,16 @@
       try {
         await cargarProductos();
       } catch (reloadError) {
-        console.error('[Kprichito Admin] Error recargando productos:', reloadError);
+        console.error(
+          '[Kprichito Admin] Error recargando productos:',
+          reloadError
+        );
       }
     }
   }
 
   /* =========================================================
      OFERTAS: ADMINISTRACIÓN
-     Tabla public.offers:
-     id TEXT, data JSONB, position INTEGER, updated_at TIMESTAMPTZ
      ========================================================= */
 
   const offerState = {
@@ -2364,6 +2393,7 @@
         limpiarFormulario
       );
 
+      // Crear producto conserva la categoría de la sección actual.
       $('#newProductBtn')?.addEventListener('click', () => {
         limpiarFormulario();
 
@@ -2378,6 +2408,14 @@
       if (filter) {
         filter.addEventListener('change', () => {
           state.categoriaActiva = filter.value;
+
+          // Sincronizar el formulario con el filtro seleccionado.
+          const selectorProducto = $('#productCategory');
+
+          if (selectorProducto && filter.value) {
+            selectorProducto.value = filter.value;
+          }
+
           renderProductos();
         });
       }
