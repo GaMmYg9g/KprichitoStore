@@ -769,6 +769,14 @@
           >
             ${c.is_active ? 'Desactivar' : 'Activar'}
           </button>
+
+          <button
+            type="button"
+            class="danger"
+            data-category-delete="${escapar(c.id)}"
+          >
+            Eliminar
+          </button>
         </div>
       </article>
     `).join('');
@@ -782,6 +790,12 @@
     list.querySelectorAll('[data-category-toggle]').forEach(btn => {
       btn.addEventListener('click', () => {
         cambiarEstadoCategoria(btn.dataset.categoryToggle);
+      });
+    });
+
+    list.querySelectorAll('[data-category-delete]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        eliminarCategoria(btn.dataset.categoryDelete);
       });
     });
   }
@@ -982,6 +996,92 @@
         error.message || 'No se pudo cambiar el estado.',
         'error'
       );
+    }
+  }
+
+  /* =========================================================
+     ELIMINAR CATEGORÍAS
+     ========================================================= */
+
+  async function eliminarCategoria(id) {
+    const categoria = state.categorias.find(c => c.id === id);
+    if (!categoria) return;
+
+    const botones = document.querySelectorAll(
+      `[data-category-delete="${CSS.escape(id)}"]`
+    );
+
+    try {
+      botones.forEach(btn => {
+        btn.disabled = true;
+        btn.textContent = 'Comprobando…';
+      });
+
+      // Comprobamos directamente en Supabase.
+      // No dependemos de los productos guardados en memoria.
+      const { data, error } = await supabaseClient
+        .from('products')
+        .select('id')
+        .eq('category', categoria.slug)
+        .limit(1);
+
+      if (error) throw error;
+
+      if (data?.length) {
+        mostrarMensaje(
+          `No se puede eliminar "${categoria.name}" porque tiene productos asociados. Cambia esos productos a otra categoría o elimínalos primero.`,
+          'error'
+        );
+        return;
+      }
+
+      const confirmar = window.confirm(
+        `¿Eliminar definitivamente la categoría "${categoria.name}"?\n\n` +
+        'Esta acción no se puede deshacer.'
+      );
+
+      if (!confirmar) return;
+
+      botones.forEach(btn => {
+        btn.textContent = 'Eliminando…';
+      });
+
+      const { error: errorEliminar } = await supabaseClient
+        .from('categories')
+        .delete()
+        .eq('id', id);
+
+      if (errorEliminar) throw errorEliminar;
+
+      if (state.categoriaActiva === categoria.slug) {
+        state.categoriaActiva = '';
+      }
+
+      if ($('#categoryEditId')?.value === id) {
+        limpiarFormularioCategoria();
+      }
+
+      await cargarCategorias();
+      await cargarProductos();
+
+      mostrarMensaje(
+        `Categoría "${categoria.name}" eliminada correctamente.`,
+        'success'
+      );
+
+    } catch (error) {
+      console.error(
+        '[Kprichito Admin] Error eliminando categoría:',
+        error
+      );
+
+      mostrarMensaje(
+        error.message || 'No se pudo eliminar la categoría.',
+        'error'
+      );
+
+    } finally {
+      renderCategoriasAdmin();
     }
   }
 
