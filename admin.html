@@ -135,8 +135,6 @@
 
     .topbar h2 { margin: 0; }
 
-    /* NAVEGACIÓN DEL ADMINISTRADOR */
-
     .admin-navigation {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -165,9 +163,7 @@
       box-shadow: 0 4px 12px #6b3fa02b;
     }
 
-    .admin-tab .tab-icon {
-      font-size: 1.25rem;
-    }
+    .admin-tab .tab-icon { font-size: 1.25rem; }
 
     .section-heading {
       display: flex;
@@ -297,8 +293,6 @@
       font-size: .82rem;
     }
 
-    /* OFERTAS */
-
     .offer-editor {
       border: 1px solid var(--line);
       border-radius: 13px;
@@ -419,7 +413,6 @@
       hidden>
     </div>
 
-    <!-- INICIO DE SESIÓN -->
     <section id="adminLogin" class="login-wrap">
       <div class="login-card">
 
@@ -457,7 +450,6 @@
           </button>
         </div>
 
-        <!-- RECUPERACIÓN DE CONTRASEÑA -->
         <section id="resetPasswordSection" hidden>
           <h2>Crear nueva contraseña</h2>
           <p class="muted">
@@ -502,10 +494,8 @@
       </div>
     </section>
 
-    <!-- PANEL ADMINISTRADOR -->
     <section id="adminPanel" hidden>
 
-      <!-- CABECERA -->
       <div class="panel">
         <div class="topbar">
           <div>
@@ -524,58 +514,18 @@
         </div>
       </div>
 
-      <!-- NAVEGACIÓN -->
-      <nav class="admin-navigation" aria-label="Secciones de administración">
-
-        <button
-          class="admin-tab active"
-          type="button"
-          data-admin-tab="juguetes">
-          <span class="tab-icon">🧸</span>
-          Juguetes
-        </button>
-
-        <button
-          class="admin-tab"
-          type="button"
-          data-admin-tab="regalos">
-          <span class="tab-icon">🎁</span>
-          Regalos
-        </button>
-
-        <button
-          class="admin-tab"
-          type="button"
-          data-admin-tab="cumpleanos">
-          <span class="tab-icon">🎂</span>
-          Cumpleaños
-        </button>
-
-        <button
-          class="admin-tab"
-          type="button"
-          data-admin-tab="escuela">
-          <span class="tab-icon">🎒</span>
-          Escuela
-        </button>
-
-        <button
-          class="admin-tab"
-          type="button"
-          data-admin-tab="ofertas">
-          <span class="tab-icon">🏷️</span>
-          Ofertas
-        </button>
-
+      <!-- Las pestañas se generan desde admin.js -->
+      <nav
+        class="admin-navigation"
+        aria-label="Secciones de administración">
       </nav>
 
-      <!-- ÁREA DE PRODUCTOS -->
       <section id="productsWorkspace">
 
         <div class="panel">
           <div class="section-heading">
             <div>
-              <h2 id="categoryTitle">🧸 Juguetes</h2>
+              <h2 id="categoryTitle">Productos</h2>
               <p class="muted" id="categoryDescription">
                 Administra los productos de esta categoría.
               </p>
@@ -587,7 +537,6 @@
           </div>
         </div>
 
-        <!-- FORMULARIO DE PRODUCTOS -->
         <section class="panel" id="productFormSection">
           <h2 id="formTitle">Crear producto</h2>
 
@@ -601,8 +550,6 @@
                 <input id="productName" maxlength="140" required>
               </div>
 
-              <!-- Se conserva para que admin.js pueda leer y guardar
-                   la categoría seleccionada. La navegación la controla. -->
               <div hidden>
                 <label for="productCategory">Sección principal *</label>
                 <select id="productCategory" required></select>
@@ -687,10 +634,9 @@
           </form>
         </section>
 
-        <!-- LISTADO DE PRODUCTOS -->
         <section class="panel">
           <div class="section-heading">
-            <h2 id="productsListTitle">Productos de Juguetes</h2>
+            <h2 id="productsListTitle">Productos</h2>
           </div>
 
           <div class="filters">
@@ -701,7 +647,6 @@
               aria-label="Buscar producto">
           </div>
 
-          <!-- Se conserva porque admin.js utiliza este filtro -->
           <select id="filterCategory" hidden></select>
 
           <div id="productsList">
@@ -711,7 +656,6 @@
 
       </section>
 
-      <!-- ADMINISTRACIÓN DE OFERTAS -->
       <section class="panel" id="offersAdminSection" hidden>
 
         <div class="topbar">
@@ -727,7 +671,6 @@
           ＋ Crear pareja de ofertas
         </button>
 
-        <!-- FORMULARIO DE OFERTAS -->
         <div id="offerFormSection" class="offer-editor" hidden>
 
           <h3 id="offerFormTitle">Crear pareja de ofertas</h3>
@@ -750,7 +693,6 @@
 
             <div class="offer-pair-grid">
 
-              <!-- ARTÍCULO CARA -->
               <div class="offer-item">
                 <h3>Oferta Cara</h3>
 
@@ -790,7 +732,6 @@
                 </select>
               </div>
 
-              <!-- ARTÍCULO BARATA -->
               <div class="offer-item">
                 <h3>Oferta Barata</h3>
 
@@ -849,7 +790,6 @@
           </form>
         </div>
 
-        <!-- LISTADO DE PAREJAS -->
         <h3>Parejas registradas</h3>
 
         <div id="offersList">
@@ -865,112 +805,9 @@
     Kprichito · Panel privado de administración
   </footer>
 
-  <!-- CONEXIÓN CON SUPABASE -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/admin.js"></script>
-
-  <!-- NAVEGACIÓN ENTRE CATEGORÍAS Y OFERTAS -->
-  <script>
-    (() => {
-      const tabs = document.querySelectorAll('[data-admin-tab]');
-      const productsWorkspace = document.getElementById('productsWorkspace');
-      const offersSection = document.getElementById('offersAdminSection');
-
-      const categorySelect = document.getElementById('productCategory');
-      const categoryFilter = document.getElementById('filterCategory');
-
-      const categoryTitle = document.getElementById('categoryTitle');
-      const listTitle = document.getElementById('productsListTitle');
-      const description = document.getElementById('categoryDescription');
-
-      const search = document.getElementById('filterProducts');
-
-      const categories = {
-        juguetes: {
-          title: '🧸 Juguetes',
-          description: 'Administra los productos de Juguetes.'
-        },
-        regalos: {
-          title: '🎁 Regalos',
-          description: 'Administra los productos de Regalos.'
-        },
-        cumpleanos: {
-          title: '🎂 Cumpleaños',
-          description: 'Administra los productos de Cumpleaños.'
-        },
-        escuela: {
-          title: '🎒 Escuela',
-          description: 'Administra los productos de Escuela.'
-        }
-      };
-
-      function abrirSeccion(seccion) {
-        tabs.forEach(tab => {
-          const activa = tab.dataset.adminTab === seccion;
-          tab.classList.toggle('active', activa);
-          tab.setAttribute('aria-current', activa ? 'page' : 'false');
-        });
-
-        if (seccion === 'ofertas') {
-          productsWorkspace.hidden = true;
-          offersSection.hidden = false;
-          return;
-        }
-
-        const category = categories[seccion];
-        if (!category) return;
-
-        offersSection.hidden = true;
-        productsWorkspace.hidden = false;
-
-        if (categorySelect) {
-          categorySelect.value = seccion;
-        }
-
-        if (categoryFilter) {
-          categoryFilter.value = seccion;
-        }
-
-        categoryTitle.textContent = category.title;
-        listTitle.textContent = 'Productos de ' + category.title.replace(/^.\s/, '');
-        description.textContent = category.description;
-
-        if (search) search.value = '';
-
-        // El listado se actualiza usando el filtro que ya utiliza admin.js.
-        if (categoryFilter) {
-          categoryFilter.dispatchEvent(new Event('change'));
-        }
-
-        // Al cambiar de categoría, se prepara el formulario para crear
-        // un producto nuevo en esa categoría.
-        const form = document.getElementById('productForm');
-        const editingId = document.getElementById('productId')?.value;
-
-        if (form && editingId) {
-          document.getElementById('cancelEditBtn')?.click();
-        }
-      }
-
-      tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-          abrirSeccion(tab.dataset.adminTab);
-        });
-      });
-
-      // Categoría inicial
-      abrirSeccion('juguetes');
-
-      // Si el administrador pulsa crear producto, desplazar al formulario.
-      document.getElementById('newProductBtn')?.addEventListener('click', () => {
-        document.getElementById('productFormSection')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start'
-        });
-      });
-    })();
-  </script>
 
 </body>
 </html>
