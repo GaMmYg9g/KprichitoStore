@@ -107,14 +107,50 @@
   }
 
   function iconoCategoria(slug) {
+    const categoria = state.categorias.find(
+      c => c.slug === slug
+    );
+
+    const nombre = (categoria?.name || slug || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
     const iconos = {
       juguetes: '🧸',
       regalos: '🎁',
       cumpleanos: '🎂',
-      escuela: '🎒'
+      escuela: '🎒',
+      ofertas: '🏷️',
+      categorias: '⚙️'
     };
 
-    return iconos[slug] || '📦';
+    return iconos[slug] || iconos[nombre] || '📦';
+  }
+
+  function actualizarIndicadoresCategoria(modo = 'crear', categoriaSlug = '') {
+    const slug = categoriaSlug || state.categoriaActiva;
+    const nombre = etiquetaCategoria(slug);
+    const emoji = iconoCategoria(slug);
+
+    const categoryTitle = $('#categoryTitle');
+    const categoryDescription = $('#categoryDescription');
+    const formTitle = $('#formTitle');
+
+    if (categoryTitle) {
+      categoryTitle.textContent = `${emoji} ${nombre}`;
+    }
+
+    if (categoryDescription) {
+      categoryDescription.textContent =
+        `Administra los productos de la categoría ${nombre}.`;
+    }
+
+    if (formTitle) {
+      formTitle.textContent = modo === 'editar'
+        ? `Editar producto · ${emoji} ${nombre}`
+        : `Crear producto · ${emoji} ${nombre}`;
+    }
   }
 
   /* =========================================================
@@ -484,6 +520,9 @@
     }
 
     renderNavegacionCategorias();
+    actualizarIndicadoresCategoria(
+      state.editandoId ? 'editar' : 'crear'
+    );
   }
 
   /* =========================================================
@@ -504,8 +543,8 @@
           class="admin-tab ${c.slug === state.categoriaActiva ? 'active' : ''}"
           data-dynamic-category="${escapar(c.slug)}"
         >
-          ${iconoCategoria(c.slug)}
-          ${escapar(c.name)}
+          <span class="tab-icon">${iconoCategoria(c.slug)}</span>
+          <span>${escapar(c.name)}</span>
         </button>
       `).join('')}
 
@@ -514,7 +553,8 @@
         class="admin-tab"
         data-dynamic-offers
       >
-        🏷️ Ofertas
+        <span class="tab-icon">🏷️</span>
+        <span>Ofertas</span>
       </button>
 
       <button
@@ -522,7 +562,8 @@
         class="admin-tab"
         data-dynamic-categories
       >
-        ⚙️ Categorías
+        <span class="tab-icon">⚙️</span>
+        <span>Categorías</span>
       </button>
     `;
 
@@ -586,7 +627,6 @@
     const filter = $('#filterCategory');
     if (filter) filter.value = slug;
 
-    // Mantener sincronizada la categoría del formulario.
     const selectorProducto = $('#productCategory');
     if (selectorProducto) {
       selectorProducto.value = slug;
@@ -601,8 +641,9 @@
     const products = obtenerContenedorProductos();
     if (products) products.hidden = false;
 
-    const heading = $('#productsHeading') || $('#sectionTitle');
-    if (heading) heading.textContent = categoria.name;
+    actualizarIndicadoresCategoria(
+      state.editandoId ? 'editar' : 'crear'
+    );
 
     marcarPestanaActiva('categoria', slug);
     renderProductos();
@@ -886,7 +927,6 @@
 
     try {
       if (editId) {
-        // Conservamos el slug para no romper los productos existentes.
         const { error } = await supabaseClient
           .from('categories')
           .update({ name: nombre })
@@ -1026,7 +1066,6 @@
         btn.textContent = 'Comprobando…';
       });
 
-      // Consultamos directamente Supabase antes de eliminar.
       const { data, error } = await supabaseClient
         .from('products')
         .select('id')
@@ -1245,7 +1284,6 @@
      ========================================================= */
 
   function limpiarFormulario() {
-    // Conservar la categoría seleccionada antes del reset.
     const selector = $('#productCategory');
 
     const categoriaConservar =
@@ -1273,16 +1311,12 @@
     const status = $('#productStatus');
     if (status) status.value = 'disponible';
 
-    const title = $('#formTitle');
-    if (title) title.textContent = 'Crear producto';
-
     const btn = $('#saveProductBtn');
     if (btn) btn.textContent = 'Crear producto';
 
     const cancel = $('#cancelEditBtn');
     if (cancel) cancel.hidden = true;
 
-    // Restaurar la categoría que estaba seleccionada.
     if (
       selector &&
       categoriaConservar &&
@@ -1293,6 +1327,7 @@
       selector.value = categoriaConservar;
     }
 
+    actualizarIndicadoresCategoria('crear');
     ocultarMensaje();
   }
 
@@ -1303,6 +1338,20 @@
     state.editandoId = p.id;
     state.imagenActual = p.imagen || '';
     state.archivoImagen = null;
+
+    // La categoría mostrada será siempre la del producto editado.
+    const categoria = state.categorias.find(
+      c => c.slug === p.category
+    );
+
+    if (categoria) {
+      state.categoriaActiva = p.category;
+
+      const filter = $('#filterCategory');
+      if (filter) filter.value = p.category;
+
+      marcarPestanaActiva('categoria', p.category);
+    }
 
     $('#productId').value = p.id;
     $('#productName').value = p.nombre || '';
@@ -1327,8 +1376,7 @@
       preview.hidden = false;
     }
 
-    const title = $('#formTitle');
-    if (title) title.textContent = 'Editar producto';
+    actualizarIndicadoresCategoria('editar', p.category);
 
     const btn = $('#saveProductBtn');
     if (btn) btn.textContent = 'Guardar cambios';
@@ -1723,7 +1771,7 @@
                 Estado
                 <select id="offerCaraStatus">
                   <option value="disponible">Disponible</option>
-                  <option value="agotado">Agotada</option>
+                  <option value="agotado">Agotado</option>
                 </select>
               </label>
             </fieldset>
@@ -1767,7 +1815,7 @@
                 Estado
                 <select id="offerBarataStatus">
                   <option value="disponible">Disponible</option>
-                  <option value="agotado">Agotada</option>
+                  <option value="agotado">Agotado</option>
                 </select>
               </label>
             </fieldset>
@@ -2393,7 +2441,6 @@
         limpiarFormulario
       );
 
-      // Crear producto conserva la categoría de la sección actual.
       $('#newProductBtn')?.addEventListener('click', () => {
         limpiarFormulario();
 
@@ -2409,12 +2456,14 @@
         filter.addEventListener('change', () => {
           state.categoriaActiva = filter.value;
 
-          // Sincronizar el formulario con el filtro seleccionado.
           const selectorProducto = $('#productCategory');
 
           if (selectorProducto && filter.value) {
             selectorProducto.value = filter.value;
           }
+
+          actualizarIndicadoresCategoria('crear');
+          marcarPestanaActiva('categoria', filter.value);
 
           renderProductos();
         });
