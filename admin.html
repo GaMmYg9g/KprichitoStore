@@ -5,6 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#21152f">
+
+  <link rel="manifest" href="admin-manifest.json">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
   <title>Administración · Kprichito</title>
 
   <style>
@@ -44,6 +49,18 @@
     header h1 { margin: 0; font-size: 1.45rem; }
     header p { margin: 5px 0 0; color: #e6dced; font-size: .9rem; }
     main { padding: 22px 0 48px; }
+
+    .admin-install-btn {
+      margin-top: 14px;
+      background: white;
+      color: var(--purple-dark);
+      border: 1px solid #e7e0ed;
+      min-height: 42px;
+    }
+
+    .admin-install-btn:active {
+      transform: scale(.98);
+    }
 
     .panel, .login-card {
       background: white;
@@ -400,6 +417,14 @@
     <div class="header-inner">
       <h1>Kprichito · Administración</h1>
       <p>Gestión de productos y ofertas de la tienda</p>
+
+      <button
+        id="installAdminBtn"
+        class="admin-install-btn"
+        type="button"
+        hidden>
+        ⬇ Instalar Kprichito Admin
+      </button>
     </div>
   </header>
 
@@ -808,6 +833,77 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/admin.js"></script>
+
+  <script>
+    /* =========================================
+       PWA KPRICHITO ADMIN
+       Usa el manifiesto propio del administrador
+       y el Service Worker compartido de la tienda.
+    ========================================= */
+
+    (() => {
+      const installButton =
+        document.getElementById('installAdminBtn');
+
+      let deferredPrompt = null;
+
+      const isInstalled =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+
+      if (isInstalled) {
+        installButton.hidden = true;
+      }
+
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        deferredPrompt = event;
+        installButton.hidden = false;
+      });
+
+      installButton.addEventListener('click', async () => {
+        if (!deferredPrompt) {
+          alert(
+            'Si no aparece la instalación automática, abre el menú ' +
+            'de Chrome y selecciona "Instalar aplicación" o ' +
+            '"Añadir a pantalla de inicio".'
+          );
+          return;
+        }
+
+        deferredPrompt.prompt();
+
+        const choice = await deferredPrompt.userChoice;
+
+        if (choice.outcome === 'accepted') {
+          installButton.hidden = true;
+        }
+
+        deferredPrompt = null;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        installButton.hidden = true;
+        deferredPrompt = null;
+      });
+
+      /* Registro del Service Worker compartido */
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker
+            .register('./service-worker.js')
+            .then((registration) => {
+              registration.update().catch((error) => {
+                console.warn('No se pudo comprobar la actualización:', error);
+              });
+            })
+            .catch((error) => {
+              console.error('Error registrando el Service Worker:', error);
+            });
+        });
+      }
+    })();
+  </script>
 
 </body>
 </html>
