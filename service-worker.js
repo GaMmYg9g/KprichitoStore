@@ -1,30 +1,36 @@
 
 /* =====================================================
    KPRICHITO · SERVICE WORKER
-   Exclusivo de la tienda pública
-   Actualización automática y caché dinámica
+   Exclusivo de la tienda pública.
+   Actualización automática y caché independiente.
    ===================================================== */
 
 const CACHE_NAME = 'kprichito-cache';
-const CACHE_PREFIX = 'kprichito-';
 
+/*
+  IMPORTANTE:
+  Solo se eliminan cachés antiguas de la tienda.
+  Las cachés de Kprichito Admin se conservan.
+*/
+const CACHE_OLD_PREFIXES = [
+  'kprichito-cache-v',
+  'kprichito-store-'
+];
+
+/* Archivos principales de la tienda. */
 const PRECACHE = [
   './',
   './index.html',
   './manifest.json',
 
   './styles/styles.css',
-  './styles/halloween.css',
   './styles/navidad.css',
 
-  './js/products.js',
-  './js/juguetes.js',
-  './js/regalos.js',
-  './js/cumpleanos.js',
-  './js/escuela.js',
-  './js/offers.js',
-  './js/app.js',
   './js/supabase-config.js',
+  './js/products.js',
+  './js/offers.js',
+  './js/catalogo.js',
+  './js/app.js',
 
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -41,10 +47,9 @@ self.addEventListener('install', (event) => {
         await Promise.all(
           PRECACHE.map(async (asset) => {
             try {
-              const response = await fetch(
-                asset,
-                { cache: 'reload' }
-              );
+              const response = await fetch(asset, {
+                cache: 'reload'
+              });
 
               if (response.ok) {
                 await cache.put(asset, response);
@@ -69,16 +74,28 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) =>
-              key.startsWith(CACHE_PREFIX) &&
-              key !== CACHE_NAME
-            )
-            .map((key) => caches.delete(key))
-        )
-      )
+      .then((keys) => {
+        const cachesToDelete = keys.filter((key) => {
+          const esCacheAntiguaTienda =
+            CACHE_OLD_PREFIXES.some(prefix =>
+              key.startsWith(prefix)
+            );
+
+          return esCacheAntiguaTienda &&
+                 key !== CACHE_NAME;
+        });
+
+        return Promise.all(
+          cachesToDelete.map(key => {
+            console.log(
+              '[Kprichito] Eliminando caché antigua:',
+              key
+            );
+
+            return caches.delete(key);
+          })
+        );
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -125,7 +142,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Supabase siempre trabaja en directo.
+  // Supabase siempre trabaja directamente.
   if (esSupabase(url)) return;
 
   // No interceptar otros dominios salvo recursos estáticos.
@@ -146,26 +163,25 @@ self.addEventListener('fetch', (event) => {
       fetch(request, { cache: 'no-cache' })
         .then(async (response) => {
           if (response.ok && response.type === 'basic') {
-            const copy = response.clone();
-
             const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, copy);
+            await cache.put(request, response.clone());
           }
 
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
+          // Buscar exclusivamente en la caché de la tienda.
+          const cache = await caches.open(CACHE_NAME);
+          const cached = await cache.match(request);
 
           if (cached) return cached;
 
-          // Fallback de la tienda.
           const isStore =
             url.pathname.endsWith('/') ||
             url.pathname.endsWith('/index.html');
 
           if (isStore) {
-            const fallback = await caches.match('./index.html');
+            const fallback = await cache.match('./index.html');
             if (fallback) return fallback;
           }
 
@@ -191,13 +207,14 @@ self.addEventListener('fetch', (event) => {
 
   if (esAssetEstatico(url)) {
     event.respondWith(
-      caches.match(request).then(async (cached) => {
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request);
+
         const actualizar = fetch(request)
           .then(async (response) => {
             if (response.ok) {
-              const copy = response.clone();
-              const cache = await caches.open(CACHE_NAME);
-              await cache.put(request, copy);
+              await cache.put(request, response.clone());
             }
 
             return response;
@@ -212,7 +229,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         return actualizar;
-      })
+      })()
     );
 
     return;
@@ -223,7 +240,11 @@ self.addEventListener('fetch', (event) => {
      ================================================= */
 
   event.respondWith(
-    caches.match(request)
-      .then((cached) => cached || fetch(request))
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+
+      return cached || fetch(request);
+    })()
   );
 });
