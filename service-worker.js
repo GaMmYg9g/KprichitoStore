@@ -1,37 +1,21 @@
 
 /* =====================================================
-   KPRICHITO · Service Worker
-   -----------------------------------------------------
-   Compatible con:
-     · Tienda pública: index.html
-     · Administración: admin.html
-
-   Estrategias:
-     · HTML, CSS, JS, JSON → NETWORK-FIRST
-     · Imágenes, fuentes, CDN → CACHE-FIRST
-     · Supabase → nunca se almacena en caché
-     · Limpieza automática de cachés antiguas
+   KPRICHITO · SERVICE WORKER
+   Exclusivo de la tienda pública
+   Actualización automática y caché dinámica
    ===================================================== */
 
-const CACHE_NAME = 'kprichito-cache-v5';
+const CACHE_NAME = 'kprichito-cache';
 const CACHE_PREFIX = 'kprichito-';
-
-/* =====================================================
-   ARCHIVOS BÁSICOS
-   ===================================================== */
 
 const PRECACHE = [
   './',
   './index.html',
-  './admin.html',
-
   './manifest.json',
-  './admin-manifest.json',
 
   './styles/styles.css',
   './styles/halloween.css',
   './styles/navidad.css',
-  './styles/admin.css',
 
   './js/products.js',
   './js/juguetes.js',
@@ -41,12 +25,9 @@ const PRECACHE = [
   './js/offers.js',
   './js/app.js',
   './js/supabase-config.js',
-  './js/admin.js',
 
   './icons/icon-192.png',
-  './icons/icon-512.png',
-
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css'
+  './icons/icon-512.png'
 ];
 
 /* =====================================================
@@ -57,19 +38,21 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (cache) => {
-        /*
-          Cargamos los archivos individualmente.
-          Si uno falla, no impide almacenar los demás.
-        */
         await Promise.all(
           PRECACHE.map(async (asset) => {
             try {
-              await cache.add(asset);
+              const response = await fetch(
+                asset,
+                { cache: 'reload' }
+              );
+
+              if (response.ok) {
+                await cache.put(asset, response);
+              }
             } catch (error) {
               console.warn(
-                '[Kprichito SW] No se pudo precargar:',
-                asset,
-                error
+                '[Kprichito] No se pudo actualizar:',
+                asset
               );
             }
           })
@@ -80,7 +63,7 @@ self.addEventListener('install', (event) => {
 });
 
 /* =====================================================
-   ACTIVACIÓN Y LIMPIEZA
+   ACTIVACIÓN
    ===================================================== */
 
 self.addEventListener('activate', (event) => {
@@ -89,10 +72,9 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter(
-              (key) =>
-                key.startsWith(CACHE_PREFIX) &&
-                key !== CACHE_NAME
+            .filter((key) =>
+              key.startsWith(CACHE_PREFIX) &&
+              key !== CACHE_NAME
             )
             .map((key) => caches.delete(key))
         )
@@ -143,84 +125,52 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  /*
-    No interceptar:
-      · Supabase
-      · Otras solicitudes externas no destinadas
-        a recursos estáticos.
-  */
+  // Supabase siempre trabaja en directo.
   if (esSupabase(url)) return;
 
+  // No interceptar otros dominios salvo recursos estáticos.
+  if (
+    url.origin !== self.location.origin &&
+    !esAssetEstatico(url)
+  ) {
+    return;
+  }
+
   /* =================================================
-     1. ARCHIVOS DE LA APLICACIÓN
+     1. HTML, CSS, JS Y JSON
      NETWORK-FIRST
      ================================================= */
 
   if (esArchivoApp(url, request)) {
-
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-
-          if (
-            response &&
-            response.status === 200 &&
-            response.type === 'basic'
-          ) {
+      fetch(request, { cache: 'no-cache' })
+        .then(async (response) => {
+          if (response.ok && response.type === 'basic') {
             const copy = response.clone();
 
-            caches.open(CACHE_NAME)
-              .then((cache) => cache.put(request, copy))
-              .catch((error) => {
-                console.warn(
-                  '[Kprichito SW] Error guardando página:',
-                  error
-                );
-              });
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, copy);
           }
 
           return response;
         })
         .catch(async () => {
-
           const cached = await caches.match(request);
 
           if (cached) return cached;
 
-          /*
-            IMPORTANTE:
-            No devolver index.html como alternativa
-            universal para todas las rutas.
-
-            Así admin.html nunca se confunde
-            con la tienda pública.
-          */
-
-          const isAdmin =
-            url.pathname.endsWith('/admin.html');
-
-          if (isAdmin) {
-            const adminCached = await caches.match(
-              './admin.html'
-            );
-
-            if (adminCached) return adminCached;
-          }
-
+          // Fallback de la tienda.
           const isStore =
             url.pathname.endsWith('/') ||
             url.pathname.endsWith('/index.html');
 
           if (isStore) {
-            const storeCached = await caches.match(
-              './index.html'
-            );
-
-            if (storeCached) return storeCached;
+            const fallback = await caches.match('./index.html');
+            if (fallback) return fallback;
           }
 
           return new Response(
-            'No hay conexión y esta página no está disponible sin conexión.',
+            'No hay conexión. Esta página no está disponible.',
             {
               status: 503,
               headers: {
@@ -235,49 +185,41 @@ self.addEventListener('fetch', (event) => {
   }
 
   /* =================================================
-     2. IMÁGENES, FUENTES Y RECURSOS ESTÁTICOS
-     CACHE-FIRST
+     2. IMÁGENES Y FUENTES
+     STALE-WHILE-REVALIDATE
      ================================================= */
 
   if (esAssetEstatico(url)) {
-
     event.respondWith(
-      caches.match(request)
-        .then((cached) => {
+      caches.match(request).then(async (cached) => {
+        const actualizar = fetch(request)
+          .then(async (response) => {
+            if (response.ok) {
+              const copy = response.clone();
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put(request, copy);
+            }
 
-          if (cached) return cached;
+            return response;
+          });
 
-          return fetch(request)
-            .then((response) => {
+        if (cached) {
+          event.waitUntil(
+            actualizar.catch(() => null)
+          );
 
-              if (
-                response &&
-                response.status === 200
-              ) {
-                const copy = response.clone();
+          return cached;
+        }
 
-                caches.open(CACHE_NAME)
-                  .then((cache) =>
-                    cache.put(request, copy)
-                  )
-                  .catch((error) => {
-                    console.warn(
-                      '[Kprichito SW] Error guardando recurso:',
-                      error
-                    );
-                  });
-              }
-
-              return response;
-            });
-        })
+        return actualizar;
+      })
     );
 
     return;
   }
 
   /* =================================================
-     3. RESTO DE SOLICITUDES
+     3. RESTO
      ================================================= */
 
   event.respondWith(
