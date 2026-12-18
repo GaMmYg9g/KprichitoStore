@@ -9,7 +9,6 @@ const CONFIG = {
   telefono:      '+53 53008408',
   whatsapp:      '5353008408',
   whatsappCanal: 'https://chat.whatsapp.com/JjQmI1xKxIpEnNySjFokpf',
-
   instagram:     'https://www.instagram.com/kprichito_oficial?rpxt=ZmRqcWxtaDl5NzA3&utm_source=qr',
   maps:          '',
   direccion:     'Calle Libertad entre Maceo y H. Castillo 60B. Ciego de Ávila.'
@@ -24,18 +23,16 @@ const estado = {
 /* ---------- Claves de almacenamiento ---------- */
 const CARRITO_KEY = 'kp_carrito';
 
-/* ---------- Etiquetas dinámicas de categorías ---------- */
+/* ---------- Etiquetas dinámicas ---------- */
 function obtenerEtiquetaCategoria(slug) {
   const categorias = window.KPRICHITO_CATEGORIAS || [];
   const encontrada = categorias.find(c => c.slug === slug);
-
   return encontrada?.name || slug || 'Otros';
 }
 
-/* ---------- Monedas permitidas ---------- */
+/* ---------- Monedas ---------- */
 const MONEDAS = ['CUP', 'USD'];
 
-/* ---------- Helpers ---------- */
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
@@ -60,11 +57,13 @@ function formatearNumero(n) {
 
 function formatoMonedaNum(n, moneda) {
   const m = normalizarMoneda(moneda);
+
   if (m === 'USD') {
     return Number.isInteger(n)
       ? formatearNumero(n)
       : n.toFixed(2).replace('.', ',');
   }
+
   return formatearNumero(Math.round(n));
 }
 
@@ -80,8 +79,13 @@ function renderPrecioHTML(precio, moneda) {
   return `$${formatoMonedaNum(precio, m)} <span class="${cls}">${m}</span>`;
 }
 
+/* =====================================================
+   PRECIOS Y REBAJAS
+   ===================================================== */
+
 function calcularPrecios(prod) {
   const precioCUP = Math.round(Number(prod.precioCUP) || 0);
+
   if (precioCUP === 0) {
     console.warn(`[Kprichito] Producto "${prod.nombre}" sin precioCUP válido.`);
   }
@@ -99,12 +103,11 @@ function calcularPrecios(prod) {
 
     if (tipo === 'porcentaje') {
       if (valor > 0 && valor < 100) {
-        const factor = 1 - valor / 100;
-        finalCUP = Math.round(precioCUP * factor);
+        finalCUP = Math.round(precioCUP * (1 - valor / 100));
         badge = `-${valor}%`;
         aplicoDescuento = true;
       } else {
-        motivo = `el porcentaje debe estar entre 1 y 99 (recibido: ${valor})`;
+        motivo = `el porcentaje debe estar entre 1 y 99`;
       }
     } else if (tipo === 'efectivo') {
       if (valor > 0 && valor < precioCUP) {
@@ -112,7 +115,7 @@ function calcularPrecios(prod) {
         badge = `-$${formatoMonedaNum(valor, 'CUP')}`;
         aplicoDescuento = true;
       } else {
-        motivo = `el descuento ($${valor}) debe ser mayor a 0 y menor al precio ($${precioCUP})`;
+        motivo = 'el descuento debe ser mayor a 0 y menor al precio';
       }
     } else if (tipo) {
       motivo = `tipo de rebaja desconocido: "${prod.rebaja.tipo}"`;
@@ -123,43 +126,48 @@ function calcularPrecios(prod) {
         finalCUP = Math.round(cupFijo);
         if (!aplicoDescuento) tieneRebaja = true;
       } else {
-        console.warn(`[Kprichito] cupFijo inválido en "${prod.nombre}": $${cupFijo} debe ser menor al precio CUP ($${precioCUP}).`);
+        console.warn(`[Kprichito] cupFijo inválido en "${prod.nombre}".`);
       }
     }
 
     if (aplicoDescuento) tieneRebaja = true;
 
     if (finalCUP < 0) {
-      console.warn(`[Kprichito] Rebaja ignorada en "${prod.nombre}": precios negativos.`, prod.rebaja);
       finalCUP = precioCUP;
       badge = null;
       tieneRebaja = false;
     }
 
     if (motivo) {
-      console.warn(`[Kprichito] Rebaja ignorada en "${prod.nombre}": ${motivo}.`, prod.rebaja);
+      console.warn(`[Kprichito] Rebaja ignorada en "${prod.nombre}": ${motivo}.`);
     }
   }
 
   return { precioCUP, finalCUP, badge, tieneRebaja };
 }
 
+/* =====================================================
+   IMÁGENES Y ELEMENTOS VISUALES
+   ===================================================== */
+
 function crearImagen(src, alt, esAmpliable = true) {
   const img = document.createElement('img');
-  img.src = src;
+  img.src = src || PLACEHOLDER;
   img.alt = alt || '';
   img.loading = 'lazy';
+
   img.onerror = () => {
     img.onerror = null;
     img.src = PLACEHOLDER;
   };
 
   if (esAmpliable) {
-    img.addEventListener('click', (e) => {
+    img.addEventListener('click', e => {
       e.stopPropagation();
       abrirLightbox(src, alt || '');
     });
   }
+
   return img;
 }
 
@@ -191,24 +199,35 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+/* =====================================================
+   FECHA Y MENSAJE DE PEDIDO
+   ===================================================== */
+
 function formatearFecha() {
   const ahora = new Date();
-  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const d = dias[ahora.getDay()];
-  const n = ahora.getDate();
-  const me = meses[ahora.getMonth()];
-  const a = ahora.getFullYear();
+
+  const dias = [
+    'domingo', 'lunes', 'martes', 'miércoles',
+    'jueves', 'viernes', 'sábado'
+  ];
+
+  const meses = [
+    'enero', 'febrero', 'marzo', 'abril',
+    'mayo', 'junio', 'julio', 'agosto',
+    'septiembre', 'octubre', 'noviembre', 'diciembre'
+  ];
+
   const hh = String(ahora.getHours()).padStart(2, '0');
   const mm = String(ahora.getMinutes()).padStart(2, '0');
-  return `${d}, ${n} de ${me} de ${a} · ${hh}:${mm}`;
+
+  return `${dias[ahora.getDay()]}, ${ahora.getDate()} de ${meses[ahora.getMonth()]} de ${ahora.getFullYear()} · ${hh}:${mm}`;
 }
 
 function generarMensajePedido(items) {
   const SEP = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
   let msg = '';
 
-  msg += `*NUEVO PEDIDO - ${CONFIG.nombre}*\n`;
+  msg += `*PEDIDO - ${CONFIG.nombre}*\n`;
   msg += `${formatearFecha()}\n`;
   msg += `${SEP}\n\n`;
   msg += `*DETALLE DEL PEDIDO*\n\n`;
@@ -216,6 +235,7 @@ function generarMensajePedido(items) {
   items.forEach((it, idx) => {
     const m = normalizarMoneda(it.moneda);
     const subtotal = it.precio * it.cantidad;
+
     msg += `*${idx + 1}. ${it.nombre || 'Oferta especial'}*\n`;
     msg += `   ${it.cantidad} × $${formatoMonedaNum(it.precio, m)} ${m}\n`;
     msg += `   Subtotal: $${formatoMonedaNum(subtotal, m)} ${m}\n\n`;
@@ -225,6 +245,7 @@ function generarMensajePedido(items) {
   msg += `*RESUMEN*\n\n`;
 
   const totales = {};
+
   items.forEach(it => {
     const m = normalizarMoneda(it.moneda);
     totales[m] = (totales[m] || 0) + it.precio * it.cantidad;
@@ -235,37 +256,44 @@ function generarMensajePedido(items) {
   });
 
   const totalArticulos = items.reduce((s, i) => s + i.cantidad, 0);
+
   msg += `   Artículos: ${totalArticulos}\n`;
   msg += `\n${SEP}\n`;
-  msg += ` ¡Pedido enviado!\n`;
-  msg += ` Gracias por tu preferencia\n`;
-  msg += ` Te responderemos pronto\n\n`;
-  msg += ` *¡Disfruta tus regalos!*`;
+  msg += `Por favor, confirma la disponibilidad de estos artículos.\n`;
+  msg += `¡Gracias por elegir ${CONFIG.nombre}!`;
 
   return msg;
 }
 
+/* =====================================================
+   HEADER, NAVEGACIÓN Y LIGHTBOX
+   ===================================================== */
+
 function ajustarAlturaHeader() {
   const header = document.querySelector('.app-header');
   if (!header) return;
-  document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+
+  document.documentElement.style.setProperty(
+    '--header-h',
+    header.offsetHeight + 'px'
+  );
 }
 
 function configurarScrollSubNav() {
   const subNav = document.querySelector('.sub-nav');
   if (!subNav) return;
 
-  const UMBRAL_MOSTRAR = 80;
-  const UMBRAL_OCULTAR = 150;
   let ticking = false;
 
   const actualizar = () => {
     const y = window.scrollY;
-    if (y < UMBRAL_MOSTRAR) {
+
+    if (y < 80) {
       subNav.classList.remove('oculto');
-    } else if (y > UMBRAL_OCULTAR) {
+    } else if (y > 150) {
       subNav.classList.add('oculto');
     }
+
     ticking = false;
   };
 
@@ -296,12 +324,15 @@ function actualizarSubNav() {
 function abrirLightbox(src, alt) {
   const lb = $('#lightbox');
   const img = $('#lightboxImg');
-  img.src = src;
+
+  img.src = src || PLACEHOLDER;
   img.alt = alt || '';
+
   img.onerror = function () {
     this.onerror = null;
     this.src = PLACEHOLDER;
   };
+
   lb.classList.remove('hidden');
   lb.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
@@ -313,6 +344,10 @@ function cerrarLightbox() {
   lb.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
 }
+
+/* =====================================================
+   CARRITO · ALMACENAMIENTO
+   ===================================================== */
 
 let carrito = cargarCarrito();
 
@@ -332,10 +367,12 @@ function guardarCarrito() {
 
 function totalesPorMoneda() {
   const totales = {};
+
   carrito.forEach(i => {
     const m = normalizarMoneda(i.moneda);
     totales[m] = (totales[m] || 0) + i.precio * i.cantidad;
   });
+
   return totales;
 }
 
@@ -346,6 +383,10 @@ function cantidadTotalCarrito() {
 function claveCarrito(item) {
   return `${item.id}__${normalizarMoneda(item.moneda)}`;
 }
+
+/* =====================================================
+   CARRITO · AGREGAR Y MODIFICAR
+   ===================================================== */
 
 function agregarAlCarrito(item, cantidad = 1) {
   const clave = claveCarrito(item);
@@ -369,13 +410,17 @@ function agregarAlCarrito(item, cantidad = 1) {
   lanzarConfeti(36);
 
   const badge = $('#cartBadge');
-  badge.classList.remove('pop');
-  void badge.offsetWidth;
-  badge.classList.add('pop');
+
+  if (badge) {
+    badge.classList.remove('pop');
+    void badge.offsetWidth;
+    badge.classList.add('pop');
+  }
 }
 
 function eliminarDelCarrito(clave) {
   const el = document.querySelector(`[data-cart-key="${clave}"]`);
+
   const quitar = () => {
     carrito = carrito.filter(i => claveCarrito(i) !== clave);
     guardarCarrito();
@@ -395,6 +440,7 @@ function cambiarCantidad(clave, delta) {
   if (!item) return;
 
   item.cantidad += delta;
+
   if (item.cantidad <= 0) {
     eliminarDelCarrito(clave);
     return;
@@ -406,7 +452,9 @@ function cambiarCantidad(clave, delta) {
 
 function vaciarCarrito() {
   if (!carrito.length) return;
+
   if (!confirm('¿Seguro que quieres vaciar el carrito?')) return;
+
   carrito = [];
   guardarCarrito();
   renderCarrito();
@@ -415,6 +463,8 @@ function vaciarCarrito() {
 
 function actualizarBadgeCarrito() {
   const badge = $('#cartBadge');
+  if (!badge) return;
+
   const total = cantidadTotalCarrito();
 
   if (total <= 0) {
@@ -425,16 +475,25 @@ function actualizarBadgeCarrito() {
   }
 }
 
+/* =====================================================
+   CARRITO · RENDERIZAR
+   ===================================================== */
+
 function renderCarrito() {
   const cont = $('#cartItems');
   const empty = $('#cartEmpty');
   const footer = $('#cartFooter');
   const totals = $('#cartTotals');
+
+  if (!cont || !empty || !footer || !totals) return;
+
   cont.innerHTML = '';
 
   if (!carrito.length) {
     empty.classList.remove('hidden');
     footer.classList.add('hidden');
+    totals.innerHTML = '';
+    actualizarBadgeCarrito();
     return;
   }
 
@@ -496,35 +555,137 @@ function renderCarrito() {
   });
 
   totals.innerHTML = '';
-  const totales = totalesPorMoneda();
-  Object.entries(totales).forEach(([moneda, monto]) => {
+
+  Object.entries(totalesPorMoneda()).forEach(([moneda, monto]) => {
     const row = document.createElement('div');
     row.className = 'cart-total';
+
     row.innerHTML = `
       <span>Total <span class="moneda">${moneda}</span></span>
       <strong>$${formatoMonedaNum(monto, moneda)}</strong>
     `;
+
     totals.appendChild(row);
   });
+
+  actualizarBadgeCarrito();
 }
+
+/* =====================================================
+   CARRITO · ENVÍO SEGURO A WHATSAPP
+   ===================================================== */
+
+// Impide iniciar varios envíos simultáneamente.
+let checkoutPendiente = false;
 
 function checkoutCarrito() {
   if (!carrito.length) {
-    mostrarToast('Tu carrito está vacío');
+    mostrarToast('Tu carrito está vacío.');
     return;
   }
 
-  const msg = generarMensajePedido(carrito);
-  const url = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
-  window.open(url, '_blank');
+  if (checkoutPendiente) {
+    mostrarToast('Ya tienes un envío pendiente de confirmar.');
+    return;
+  }
 
-  lanzarConfeti(70);
-  mostrarToast('Pedido enviado');
+  // No permitir iniciar el pedido sin conexión.
+  if (!navigator.onLine) {
+    mostrarToast(
+      'Necesitas conexión a Internet para realizar tu pedido.',
+      4500
+    );
+    return;
+  }
 
-  carrito = [];
-  guardarCarrito();
-  renderCarrito();
+  // Copia independiente del pedido.
+  const pedido = carrito.map(item => ({ ...item }));
+
+  const mensaje = generarMensajePedido(pedido);
+
+  const url =
+    `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensaje)}`;
+
+  // Abrir WhatsApp desde el gesto directo del usuario.
+  let ventanaWhatsApp = null;
+
+  try {
+    ventanaWhatsApp = window.open(url, '_blank');
+  } catch (error) {
+    console.error('[Kprichito] Error abriendo WhatsApp:', error);
+  }
+
+  // No vaciar si el navegador bloquea la apertura.
+  if (!ventanaWhatsApp) {
+    mostrarToast(
+      'No se pudo abrir WhatsApp. Tu carrito sigue intacto.',
+      4500
+    );
+    return;
+  }
+
+  checkoutPendiente = true;
+
+  mostrarToast(
+    'Pedido preparado. Revisa WhatsApp y pulsa Enviar.',
+    4500
+  );
+
+  const confirmarAlRegresar = () => {
+    if (document.visibilityState !== 'visible') return;
+
+    document.removeEventListener(
+      'visibilitychange',
+      confirmarAlRegresar
+    );
+
+    if (!checkoutPendiente) return;
+
+    checkoutPendiente = false;
+
+    const confirmado = window.confirm(
+      '¿Pulsaste ENVIAR en WhatsApp?\n\n' +
+      'Aceptar: confirmar que enviaste el mensaje.\n\n' +
+      'Cancelar: conservar el carrito.'
+    );
+
+    if (!confirmado) {
+      mostrarToast('Tu carrito se ha conservado.', 3500);
+      return;
+    }
+
+    // Comparar contenido para proteger cambios recientes.
+    const carritoActual = JSON.stringify(carrito);
+    const pedidoOriginal = JSON.stringify(pedido);
+
+    if (carritoActual !== pedidoOriginal) {
+      mostrarToast(
+        'El carrito cambió. No se ha vaciado para proteger tus productos.',
+        4500
+      );
+      return;
+    }
+
+    carrito = [];
+
+    guardarCarrito();
+    renderCarrito();
+
+    mostrarToast(
+      'Confirmación registrada. La entrega depende de WhatsApp.',
+      4500
+    );
+  };
+
+  document.addEventListener(
+    'visibilitychange',
+    confirmarAlRegresar
+  );
 }
+
+/* =====================================================
+   PRODUCTOS AGRUPADOS
+   ===================================================== */
 
 function prepararBloques(lista) {
   const conCat = lista.map(p => ({
@@ -548,23 +709,40 @@ function prepararBloques(lista) {
   conCat.forEach(prod => {
     if (prod.productoMadre) {
       const key = String(prod.productoMadre);
+
       if (gruposHechos.has(key)) return;
       gruposHechos.add(key);
 
-      const hijos = conCat.filter(p => String(p.productoMadre) === key);
+      const hijos = conCat.filter(p =>
+        String(p.productoMadre) === key
+      );
 
       if (hijos.length >= 2) {
-        bloques.push({ tipo: 'grupo', nombre: key, productos: hijos });
+        bloques.push({
+          tipo: 'grupo',
+          nombre: key,
+          productos: hijos
+        });
       } else {
-        bloques.push({ tipo: 'producto', producto: prod });
+        bloques.push({
+          tipo: 'producto',
+          producto: prod
+        });
       }
     } else {
-      bloques.push({ tipo: 'producto', producto: prod });
+      bloques.push({
+        tipo: 'producto',
+        producto: prod
+      });
     }
   });
 
   return bloques;
 }
+
+/* =====================================================
+   RENDERIZAR PRODUCTOS
+   ===================================================== */
 
 function renderProductos(categoria) {
   const grid = $('#grid-productos');
@@ -575,19 +753,21 @@ function renderProductos(categoria) {
   const lista = PRODUCTOS[categoria] || [];
 
   if (!lista.length) {
-    grid.innerHTML = `<p style="grid-column:1/-1;text-align:center;opacity:.6;padding:40px 0;">
-                        No hay artículos en esta categoría todavía.
-                      </p>`;
+    grid.innerHTML = `
+      <p style="grid-column:1/-1;text-align:center;opacity:.6;padding:40px 0;">
+        No hay artículos en esta categoría todavía.
+      </p>
+    `;
     return;
   }
 
-  const bloques = prepararBloques(lista);
-
-  bloques.forEach(bloque => {
+  prepararBloques(lista).forEach(bloque => {
     if (bloque.tipo === 'producto') {
       grid.appendChild(crearCardProducto(bloque.producto));
     } else {
-      grid.appendChild(crearBloqueGrupo(bloque.nombre, bloque.productos));
+      grid.appendChild(
+        crearBloqueGrupo(bloque.nombre, bloque.productos)
+      );
     }
   });
 }
@@ -598,10 +778,12 @@ function crearBloqueGrupo(nombreMadre, productos) {
 
   const divisor = document.createElement('div');
   divisor.className = 'producto-madre-divisor';
+
   divisor.innerHTML = `
     <span class="producto-madre-nombre">${escapeHtml(nombreMadre)}</span>
     <span class="producto-madre-linea"></span>
   `;
+
   wrap.appendChild(divisor);
 
   const carrusel = document.createElement('div');
@@ -616,7 +798,10 @@ function crearBloqueGrupo(nombreMadre, productos) {
   wrap.appendChild(carrusel);
 
   const actualizarFin = () => {
-    const atEnd = carrusel.scrollLeft + carrusel.clientWidth >= carrusel.scrollWidth - 15;
+    const atEnd =
+      carrusel.scrollLeft + carrusel.clientWidth >=
+      carrusel.scrollWidth - 15;
+
     wrap.classList.toggle('at-end', atEnd);
   };
 
@@ -639,7 +824,9 @@ function crearCardProducto(prod, catLabel) {
   media.className = 'card-media';
   media.appendChild(crearImagen(prod.imagen, prod.nombre));
 
-  if (prod.nuevo && !prod.agotado) media.appendChild(crearBadgeNew());
+  if (prod.nuevo && !prod.agotado) {
+    media.appendChild(crearBadgeNew());
+  }
 
   if (calc.tieneRebaja && calc.badge && !prod.agotado) {
     media.appendChild(crearBadgeRebaja(calc.badge));
@@ -671,6 +858,7 @@ function crearCardProducto(prod, catLabel) {
 
   const lineCUP = document.createElement('div');
   lineCUP.className = 'card-precio-line';
+
   if (calc.tieneRebaja && calc.finalCUP !== calc.precioCUP) {
     lineCUP.innerHTML = `
       <span class="precio-viejo">$${formatoMonedaNum(calc.precioCUP, 'CUP')}</span>
@@ -680,13 +868,17 @@ function crearCardProducto(prod, catLabel) {
   } else {
     lineCUP.innerHTML = renderPrecioLineHTML(calc.precioCUP, 'CUP');
   }
+
   precios.appendChild(lineCUP);
 
   const btn = document.createElement('button');
   btn.className = 'btn-comprar';
-  btn.innerHTML = `<i class="fas fa-cart-plus"></i><span>${
-    prod.agotado ? 'Agotado' : 'Comprar'
-  }</span>`;
+
+  btn.innerHTML = `
+    <i class="fas fa-cart-plus"></i>
+    <span>${prod.agotado ? 'Agotado' : 'Comprar'}</span>
+  `;
+
   if (prod.agotado) {
     btn.disabled = true;
   } else {
@@ -695,8 +887,13 @@ function crearCardProducto(prod, catLabel) {
 
   body.append(nombre, precios, btn);
   card.append(media, body);
+
   return card;
 }
+
+/* =====================================================
+   OFERTAS
+   ===================================================== */
 
 function renderOfertas() {
   const grid = $('#grid-ofertas');
@@ -704,11 +901,13 @@ function renderOfertas() {
 
   grid.innerHTML = '';
 
-  OFERTAS.forEach(par => {
+  (window.OFERTAS || []).forEach(par => {
     const wrap = document.createElement('div');
     wrap.className = 'oferta-par';
+
     wrap.appendChild(crearOfertaCard(par.cara));
     wrap.appendChild(crearOfertaCard(par.barata));
+
     grid.appendChild(wrap);
   });
 }
@@ -719,11 +918,16 @@ function crearOfertaCard(item) {
 
   card.appendChild(crearImagen(item.imagen, 'Oferta'));
 
-  if (item.nueva && !item.agotada) card.appendChild(crearBadgeNew());
+  if (item.nueva && !item.agotada) {
+    card.appendChild(crearBadgeNew());
+  }
 
   const tag = document.createElement('span');
   tag.className = 'precio-tag';
-  tag.innerHTML = `$${formatoMonedaNum(item.precio, 'USD')} <span class="moneda">USD</span>`;
+
+  tag.innerHTML =
+    `$${formatoMonedaNum(item.precio, 'USD')} <span class="moneda">USD</span>`;
+
   card.appendChild(tag);
 
   if (item.agotada) {
@@ -740,6 +944,10 @@ function crearOfertaCard(item) {
   return card;
 }
 
+/* =====================================================
+   BÚSQUEDA
+   ===================================================== */
+
 function buscarTodo(query) {
   const q = normalizar(query);
   if (!q) return [];
@@ -752,33 +960,46 @@ function buscarTodo(query) {
 
     lista.forEach(p => {
       const calc = calcularPrecios(p);
-      const blob = normalizar(
-        [
-          p.nombre, p.categoria || '', p.productoMadre || '',
-          String(calc.precioCUP), String(calc.finalCUP), 'cup',
-          catLabel, cat, calc.tieneRebaja ? 'rebaja descuento oferta' : '',
-          p.nuevo ? 'nuevo new' : '', p.agotado ? 'agotado sin stock' : 'disponible'
-        ].join(' ')
-      );
+
+      const blob = normalizar([
+        p.nombre,
+        p.categoria || '',
+        p.productoMadre || '',
+        String(calc.precioCUP),
+        String(calc.finalCUP),
+        'cup',
+        catLabel,
+        cat,
+        calc.tieneRebaja ? 'rebaja descuento oferta' : '',
+        p.nuevo ? 'nuevo new' : '',
+        p.agotado ? 'agotado sin stock' : 'disponible'
+      ].join(' '));
 
       if (palabras.every(pal => blob.includes(pal))) {
-        resultados.push({ ...p, tipo: 'producto', catLabel });
+        resultados.push({
+          ...p,
+          tipo: 'producto',
+          catLabel
+        });
       }
     });
   });
 
-  OFERTAS.forEach(par => {
+  (window.OFERTAS || []).forEach(par => {
     [par.cara, par.barata].forEach(o => {
-      const blob = normalizar(
-        [
-          'oferta ofertas descuento especial promocion',
-          String(o.precio), 'usd', o.nueva ? 'nuevo new' : '',
-          o.agotada ? 'agotado sin stock' : 'disponible'
-        ].join(' ')
-      );
+      const blob = normalizar([
+        'oferta ofertas descuento especial promocion',
+        String(o.precio),
+        'usd',
+        o.nueva ? 'nuevo new' : '',
+        o.agotada ? 'agotado sin stock' : 'disponible'
+      ].join(' '));
 
       if (palabras.every(pal => blob.includes(pal))) {
-        resultados.push({ ...o, tipo: 'oferta' });
+        resultados.push({
+          ...o,
+          tipo: 'oferta'
+        });
       }
     });
   });
@@ -788,6 +1009,8 @@ function buscarTodo(query) {
 
 function renderBusqueda(resultados, query) {
   const grid = $('#grid-productos');
+  if (!grid) return;
+
   grid.innerHTML = '';
 
   if (!resultados.length) {
@@ -803,9 +1026,13 @@ function renderBusqueda(resultados, query) {
 
   const header = document.createElement('div');
   header.className = 'resultado-header';
-  header.innerHTML = `<i class="fas fa-circle-check"></i>
+
+  header.innerHTML = `
+    <i class="fas fa-circle-check"></i>
     ${resultados.length} resultado${resultados.length !== 1 ? 's' : ''}
-    para "<strong>${escapeHtml(query)}</strong>"`;
+    para "<strong>${escapeHtml(query)}</strong>"
+  `;
+
   grid.appendChild(header);
 
   resultados.forEach(item => {
@@ -825,7 +1052,9 @@ function crearCardOfertaBusqueda(o) {
   media.className = 'card-media';
   media.appendChild(crearImagen(o.imagen, 'Oferta'));
 
-  if (o.nueva && !o.agotada) media.appendChild(crearBadgeNew());
+  if (o.nueva && !o.agotada) {
+    media.appendChild(crearBadgeNew());
+  }
 
   const chip = document.createElement('span');
   chip.className = 'cat-chip cat-chip-oferta';
@@ -848,14 +1077,21 @@ function crearCardOfertaBusqueda(o) {
 
   const precios = document.createElement('div');
   precios.className = 'card-precios';
+
   const line = document.createElement('div');
   line.className = 'card-precio-line';
   line.innerHTML = renderPrecioLineHTML(o.precio, 'USD');
+
   precios.appendChild(line);
 
   const btn = document.createElement('button');
   btn.className = 'btn-comprar';
-  btn.innerHTML = `<i class="fas fa-tags"></i><span>${o.agotada ? 'Agotado' : 'Ver oferta'}</span>`;
+
+  btn.innerHTML = `
+    <i class="fas fa-tags"></i>
+    <span>${o.agotada ? 'Agotado' : 'Ver oferta'}</span>
+  `;
+
   if (o.agotada) {
     btn.disabled = true;
   } else {
@@ -864,6 +1100,7 @@ function crearCardOfertaBusqueda(o) {
 
   body.append(nombre, precios, btn);
   card.append(media, body);
+
   return card;
 }
 
@@ -876,7 +1113,11 @@ function aplicarBusqueda(query) {
     searchClear.classList.add('hidden');
     subNav.classList.remove('hidden');
     subNav.classList.remove('oculto');
-    if (estado.seccion !== 'articulos') cambiarSeccion('articulos');
+
+    if (estado.seccion !== 'articulos') {
+      cambiarSeccion('articulos');
+    }
+
     renderProductos(estado.categoria);
     actualizarSubNav();
     return;
@@ -885,12 +1126,17 @@ function aplicarBusqueda(query) {
   searchClear.classList.remove('hidden');
   subNav.classList.add('hidden');
 
-  if (estado.seccion !== 'articulos') cambiarSeccion('articulos');
+  if (estado.seccion !== 'articulos') {
+    cambiarSeccion('articulos');
+  }
 
-  const resultados = buscarTodo(q);
-  renderBusqueda(resultados, q);
+  renderBusqueda(buscarTodo(q), q);
   actualizarSubNav();
 }
+
+/* =====================================================
+   NAVEGACIÓN
+   ===================================================== */
 
 function cambiarSeccion(nombre) {
   estado.seccion = nombre;
@@ -899,6 +1145,7 @@ function cambiarSeccion(nombre) {
   $$('.nav-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.section === nombre)
   );
+
   $$('.seccion').forEach(s =>
     s.classList.toggle('active', s.id === `seccion-${nombre}`)
   );
@@ -920,45 +1167,59 @@ function cambiarCategoria(cat) {
   renderProductos(estado.categoria);
 }
 
+/* =====================================================
+   MODAL DE COMPRA
+   ===================================================== */
+
 let compraActual = null;
 
 function abrirModal(item, esOferta = false) {
-  const esProducto = !esOferta;
-
-  if (esProducto) {
+  if (!esOferta) {
     const calc = calcularPrecios(item);
-    compraActual = {
-      id: item.id, nombre: item.nombre, imagen: item.imagen,
-      esOferta: false, cantidad: 1, moneda: 'CUP', precio: calc.finalCUP
-    };
 
-    $('#monedaSelector').classList.add('hidden');
-    const priceEl = $('#modalPrice');
-    priceEl.classList.remove('hidden');
-    priceEl.innerHTML = renderPrecioHTML(calc.finalCUP, 'CUP');
+    compraActual = {
+      id: item.id,
+      nombre: item.nombre,
+      imagen: item.imagen,
+      esOferta: false,
+      cantidad: 1,
+      moneda: 'CUP',
+      precio: calc.finalCUP
+    };
   } else {
     compraActual = {
-      id: item.id, nombre: 'Oferta especial', imagen: item.imagen,
-      esOferta: true, cantidad: 1, moneda: 'USD', precio: item.precio
+      id: item.id,
+      nombre: 'Oferta especial',
+      imagen: item.imagen,
+      esOferta: true,
+      cantidad: 1,
+      moneda: 'USD',
+      precio: item.precio
     };
-
-    $('#monedaSelector').classList.add('hidden');
-    const priceEl = $('#modalPrice');
-    priceEl.classList.remove('hidden');
-    priceEl.innerHTML = renderPrecioHTML(item.precio, 'USD');
   }
 
+  $('#monedaSelector').classList.add('hidden');
+
+  const priceEl = $('#modalPrice');
+  priceEl.classList.remove('hidden');
+
+  priceEl.innerHTML = renderPrecioHTML(
+    compraActual.precio,
+    compraActual.moneda
+  );
+
   const modalImg = $('#modalImg');
-  modalImg.src = item.imagen;
+  modalImg.src = item.imagen || PLACEHOLDER;
   modalImg.alt = compraActual.nombre;
+
   modalImg.onerror = function () {
     this.onerror = null;
     this.src = PLACEHOLDER;
   };
 
   $('#modalTitle').textContent = compraActual.nombre;
-
   $('#qtyValue').textContent = '1';
+
   actualizarTotal();
 
   const modal = $('#modal');
@@ -969,54 +1230,102 @@ function abrirModal(item, esOferta = false) {
 
 function cerrarModal() {
   const modal = $('#modal');
+
+  if (!modal) return;
+
   modal.classList.add('hidden');
   modal.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
+
   compraActual = null;
 }
 
 function actualizarTotal() {
   if (!compraActual) return;
+
   const total = compraActual.precio * compraActual.cantidad;
   const m = normalizarMoneda(compraActual.moneda);
-  $('#modalTotal').textContent = `$${formatoMonedaNum(total, m)} ${m}`;
+
+  $('#modalTotal').textContent =
+    `$${formatoMonedaNum(total, m)} ${m}`;
+
   $('#qtyValue').textContent = compraActual.cantidad;
 }
+
+/* =====================================================
+   COMPRA DIRECTA POR WHATSAPP
+   ===================================================== */
 
 function enviarWhatsAppDirecto() {
   if (!compraActual) return;
 
+  if (!navigator.onLine) {
+    mostrarToast(
+      'Necesitas conexión a Internet para realizar tu pedido.',
+      4500
+    );
+    return;
+  }
+
   const item = {
-    id: compraActual.id, nombre: compraActual.nombre,
-    precio: compraActual.precio, moneda: normalizarMoneda(compraActual.moneda),
+    id: compraActual.id,
+    nombre: compraActual.nombre,
+    precio: compraActual.precio,
+    moneda: normalizarMoneda(compraActual.moneda),
     cantidad: compraActual.cantidad
   };
 
   const msg = generarMensajePedido([item]);
-  const url = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
-  window.open(url, '_blank');
 
-  lanzarConfeti(50);
-  mostrarToast('Pedido enviado a WhatsApp');
+  const url =
+    `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
+
+  let ventana = null;
+
+  try {
+    ventana = window.open(url, '_blank');
+  } catch (error) {
+    console.error('[Kprichito] Error abriendo WhatsApp:', error);
+  }
+
+  if (!ventana) {
+    mostrarToast('No se pudo abrir WhatsApp. Inténtalo de nuevo.');
+    return;
+  }
+
+  mostrarToast(
+    'Pedido preparado. Revisa WhatsApp y pulsa Enviar.',
+    4000
+  );
+
   cerrarModal();
 }
+
+/* =====================================================
+   AÑADIR DESDE MODAL
+   ===================================================== */
 
 function añadirAlCarritoDesdeModal() {
   if (!compraActual) return;
 
-  agregarAlCarrito(
-    {
-      id: compraActual.id, nombre: compraActual.nombre,
-      precio: compraActual.precio, moneda: compraActual.moneda,
-      imagen: compraActual.imagen
-    },
-    compraActual.cantidad
-  );
+  agregarAlCarrito({
+    id: compraActual.id,
+    nombre: compraActual.nombre,
+    precio: compraActual.precio,
+    moneda: compraActual.moneda,
+    imagen: compraActual.imagen
+  }, compraActual.cantidad);
+
   cerrarModal();
 }
 
+/* =====================================================
+   ABRIR Y CERRAR CARRITO
+   ===================================================== */
+
 function abrirCarrito() {
   renderCarrito();
+
   const modal = $('#cartModal');
   modal.classList.remove('hidden');
   modal.setAttribute('aria-hidden', 'false');
@@ -1025,14 +1334,20 @@ function abrirCarrito() {
 
 function cerrarCarrito() {
   const modal = $('#cartModal');
+
   modal.classList.add('hidden');
   modal.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
 }
 
+/* =====================================================
+   DIRECCIÓN
+   ===================================================== */
+
 function abrirDireccionModal() {
   $('#dirText').textContent = CONFIG.direccion;
   $('#dirMapBtn').href = CONFIG.maps;
+
   const modal = $('#direccionModal');
   modal.classList.remove('hidden');
   modal.setAttribute('aria-hidden', 'false');
@@ -1046,17 +1361,22 @@ function cerrarDireccionModal() {
   document.body.style.overflow = '';
 }
 
+/* =====================================================
+   PANEL DE INFORMACIÓN
+   ===================================================== */
+
 function configurarFAB() {
   const btn = $('#infoBtn');
   const panel = $('#infoPanel');
 
-  btn.addEventListener('click', (e) => {
+  btn.addEventListener('click', e => {
     e.stopPropagation();
+
     const abierto = panel.classList.toggle('open');
     panel.setAttribute('aria-hidden', !abierto);
   });
 
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', e => {
     if (!panel.contains(e.target) && e.target !== btn) {
       panel.classList.remove('open');
       panel.setAttribute('aria-hidden', 'true');
@@ -1064,18 +1384,29 @@ function configurarFAB() {
   });
 
   const igBtn = $('#infoPanel [data-net="instagram"]');
-  if (CONFIG.instagram) igBtn.href = CONFIG.instagram;
-  else igBtn.style.display = 'none';
 
-  $('#infoPanel [data-net="whatsapp"]').href = `https://wa.me/${CONFIG.whatsapp}`;
+  if (CONFIG.instagram) {
+    igBtn.href = CONFIG.instagram;
+  } else {
+    igBtn.style.display = 'none';
+  }
+
+  $('#infoPanel [data-net="whatsapp"]').href =
+    `https://wa.me/${CONFIG.whatsapp}`;
 
   const canalBtn = $('#infoPanel [data-net="whatsapp-canal"]');
-  if (CONFIG.whatsappCanal) canalBtn.href = CONFIG.whatsappCanal;
-  else canalBtn.style.display = 'none';
 
-  $('#infoPanel [data-net="tel"]').href = `tel:${CONFIG.telefono.replace(/\s/g, '')}`;
+  if (CONFIG.whatsappCanal) {
+    canalBtn.href = CONFIG.whatsappCanal;
+  } else {
+    canalBtn.style.display = 'none';
+  }
+
+  $('#infoPanel [data-net="tel"]').href =
+    `tel:${CONFIG.telefono.replace(/\s/g, '')}`;
 
   const mapsBtn = $('#infoPanel [data-net="maps"]');
+
   if (mapsBtn && CONFIG.direccion) {
     mapsBtn.addEventListener('click', () => {
       panel.classList.remove('open');
@@ -1087,21 +1418,37 @@ function configurarFAB() {
   }
 }
 
+/* =====================================================
+   TOAST
+   ===================================================== */
+
 let toastTimer;
+
 function mostrarToast(msg, duration = 2400) {
   const t = $('#toast');
+  if (!t) return;
+
   t.textContent = msg;
   t.classList.remove('hidden');
+
   requestAnimationFrame(() => t.classList.add('show'));
+
   clearTimeout(toastTimer);
+
   toastTimer = setTimeout(() => {
     t.classList.remove('show');
+
     setTimeout(() => t.classList.add('hidden'), 300);
   }, duration);
 }
 
+/* =====================================================
+   CONFETI
+   ===================================================== */
+
 const canvasConf = document.getElementById('confetti');
-const ctxConf = canvasConf.getContext('2d');
+const ctxConf = canvasConf?.getContext('2d');
+
 let particulas = [];
 let confRaf = null;
 
@@ -1111,55 +1458,90 @@ const CONFETTI_COLORS = [
 ];
 
 function ajustarCanvasConfetti() {
+  if (!canvasConf || !ctxConf) return;
+
   const dpr = window.devicePixelRatio || 1;
+
   canvasConf.width = window.innerWidth * dpr;
   canvasConf.height = window.innerHeight * dpr;
+
   canvasConf.style.width = window.innerWidth + 'px';
   canvasConf.style.height = window.innerHeight + 'px';
+
   ctxConf.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 function lanzarConfeti(cantidad = 40) {
+  if (!canvasConf || !ctxConf) return;
+
   const w = window.innerWidth;
+
   for (let i = 0; i < cantidad; i++) {
     particulas.push({
-      x: Math.random() * w, y: -20 - Math.random() * 60,
+      x: Math.random() * w,
+      y: -20 - Math.random() * 60,
       size: 6 + Math.random() * 8,
-      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-      rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 0.15,
-      vx: (Math.random() - 0.5) * 1.6, vy: 1.4 + Math.random() * 2.2,
-      life: 1, forma: Math.random() > 0.5 ? 'rect' : 'circle'
+      color: CONFETTI_COLORS[
+        Math.floor(Math.random() * CONFETTI_COLORS.length)
+      ],
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.15,
+      vx: (Math.random() - 0.5) * 1.6,
+      vy: 1.4 + Math.random() * 2.2,
+      life: 1,
+      forma: Math.random() > 0.5 ? 'rect' : 'circle'
     });
   }
+
   if (!confRaf) animarConfeti();
 }
 
 function animarConfeti() {
+  if (!ctxConf || !canvasConf) return;
+
   ctxConf.clearRect(0, 0, canvasConf.width, canvasConf.height);
+
   const h = window.innerHeight;
 
   particulas.forEach(p => {
-    p.x += p.vx; p.y += p.vy; p.vy += 0.035;
-    p.rot += p.vrot; p.life -= 0.0035;
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.035;
+    p.rot += p.vrot;
+    p.life -= 0.0035;
   });
 
-  particulas = particulas.filter(p => p.y < h + 40 && p.life > 0);
+  particulas = particulas.filter(p =>
+    p.y < h + 40 && p.life > 0
+  );
 
   particulas.forEach(p => {
     ctxConf.save();
+
     ctxConf.globalAlpha = Math.max(0, Math.min(1, p.life));
-    ctxConf.translate(p.x, p.y); ctxConf.rotate(p.rot);
+    ctxConf.translate(p.x, p.y);
+    ctxConf.rotate(p.rot);
     ctxConf.fillStyle = p.color;
+
     if (p.forma === 'rect') {
-      ctxConf.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.55);
+      ctxConf.fillRect(
+        -p.size / 2,
+        -p.size / 2,
+        p.size,
+        p.size * 0.55
+      );
     } else {
-      ctxConf.beginPath(); ctxConf.arc(0, 0, p.size / 2, 0, Math.PI * 2); ctxConf.fill();
+      ctxConf.beginPath();
+      ctxConf.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+      ctxConf.fill();
     }
+
     ctxConf.restore();
   });
 
-  if (particulas.length > 0) confRaf = requestAnimationFrame(animarConfeti);
-  else {
+  if (particulas.length > 0) {
+    confRaf = requestAnimationFrame(animarConfeti);
+  } else {
     confRaf = null;
     ctxConf.clearRect(0, 0, canvasConf.width, canvasConf.height);
   }
@@ -1168,17 +1550,22 @@ function animarConfeti() {
 /* =====================================================
    INSTALACIÓN PWA
    ===================================================== */
+
 let deferredPrompt = null;
 
-window.addEventListener('beforeinstallprompt', (e) => {
+window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   deferredPrompt = e;
 });
 
 function configurarInstalacion() {
   const btn = $('#installBtn');
+  if (!btn) return;
 
-  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+  if (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  ) {
     btn.classList.add('hidden');
     return;
   }
@@ -1188,13 +1575,17 @@ function configurarInstalacion() {
       deferredPrompt.prompt();
 
       const { outcome } = await deferredPrompt.userChoice;
+
       if (outcome === 'accepted') {
         mostrarToast('¡Instalando aplicación!');
       }
 
       deferredPrompt = null;
     } else {
-      mostrarToast('Para instalar: abre el menú de tu navegador (los 3 puntos ⋮ o el botón Compartir) y selecciona "Instalar app" o "Añadir a pantalla de inicio".', 6000);
+      mostrarToast(
+        'Para instalar: abre el menú de tu navegador y selecciona "Instalar app" o "Añadir a pantalla de inicio".',
+        6000
+      );
     }
   });
 
@@ -1205,21 +1596,25 @@ function configurarInstalacion() {
   });
 }
 
+/* =====================================================
+   SERVICE WORKER
+   ===================================================== */
+
 function registrarSW() {
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('service-worker.js')
-        .then((reg) => { reg.update(); })
-        .catch(console.warn);
-    });
-  }
+  if (!('serviceWorker' in navigator)) return;
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js')
+      .then(reg => reg.update())
+      .catch(console.warn);
+  });
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
-  const hoy = new Date();
-  const mesActual = hoy.getMonth();
-  const diaActual = hoy.getDate();
+/* =====================================================
+   INICIALIZACIÓN
+   ===================================================== */
 
+document.addEventListener('DOMContentLoaded', async () => {
   const esNavidad = true;
 
   if (esNavidad) {
@@ -1233,7 +1628,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const searchClear = $('#searchClear');
   const subNav = document.querySelector('.sub-nav');
 
-  $$('.nav-btn').forEach(b =>
+  $$('.nav-btn').forEach(b => {
     b.addEventListener('click', () => {
       if (searchInput.value.trim()) {
         searchInput.value = '';
@@ -1241,26 +1636,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         subNav.classList.remove('hidden');
         renderProductos(estado.categoria);
       }
+
       cambiarSeccion(b.dataset.section);
-    })
-  );
-
-  /*
-   * Los botones de categoría ahora se crean dinámicamente
-   * desde Supabase. catalogo.js se encarga de sus clics
-   * mediante delegación de eventos.
-   *
-   * No añadir aquí listeners individuales: podrían
-   * duplicar los eventos al reconstruirse la navegación.
-   */
-
-  let searchTimer;
-  searchInput.addEventListener('input', (e) => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => aplicarBusqueda(e.target.value), 120);
+    });
   });
 
-  searchInput.addEventListener('keydown', (e) => {
+  let searchTimer;
+
+  searchInput.addEventListener('input', e => {
+    clearTimeout(searchTimer);
+
+    searchTimer = setTimeout(
+      () => aplicarBusqueda(e.target.value),
+      120
+    );
+  });
+
+  searchInput.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       searchInput.value = '';
       aplicarBusqueda('');
@@ -1273,63 +1665,107 @@ document.addEventListener('DOMContentLoaded', async () => {
     searchInput.focus();
   });
 
+  /* ---------- Modal producto ---------- */
+
   $('#modalClose').addEventListener('click', cerrarModal);
-  $('#modal').addEventListener('click', (e) => {
+
+  $('#modal').addEventListener('click', e => {
     if (e.target.id === 'modal') cerrarModal();
   });
+
   $('#qtyMinus').addEventListener('click', () => {
     if (compraActual && compraActual.cantidad > 1) {
       compraActual.cantidad--;
       actualizarTotal();
     }
   });
+
   $('#qtyPlus').addEventListener('click', () => {
     if (compraActual) {
       compraActual.cantidad++;
       actualizarTotal();
     }
   });
-  $('#modalAddCart').addEventListener('click', añadirAlCarritoDesdeModal);
-  $('#modalConfirm').addEventListener('click', enviarWhatsAppDirecto);
 
-  $('#modalImg').addEventListener('click', (e) => {
+  $('#modalAddCart').addEventListener(
+    'click',
+    añadirAlCarritoDesdeModal
+  );
+
+  $('#modalConfirm').addEventListener(
+    'click',
+    enviarWhatsAppDirecto
+  );
+
+  $('#modalImg').addEventListener('click', e => {
     e.stopPropagation();
-    if (compraActual) abrirLightbox(compraActual.imagen, compraActual.nombre);
+
+    if (compraActual) {
+      abrirLightbox(compraActual.imagen, compraActual.nombre);
+    }
   });
+
+  /* ---------- Carrito ---------- */
 
   $('#cartBtn').addEventListener('click', abrirCarrito);
   $('#cartClose').addEventListener('click', cerrarCarrito);
-  $('#cartModal').addEventListener('click', (e) => {
+
+  $('#cartModal').addEventListener('click', e => {
     if (e.target.id === 'cartModal') cerrarCarrito();
   });
-  $('#cartCheckout').addEventListener('click', checkoutCarrito);
-  $('#cartClear').addEventListener('click', vaciarCarrito);
 
-  $('#dirClose').addEventListener('click', cerrarDireccionModal);
-  $('#direccionModal').addEventListener('click', (e) => {
-    if (e.target.id === 'direccionModal') cerrarDireccionModal();
+  $('#cartCheckout').addEventListener(
+    'click',
+    checkoutCarrito
+  );
+
+  $('#cartClear').addEventListener(
+    'click',
+    vaciarCarrito
+  );
+
+  /* ---------- Dirección ---------- */
+
+  $('#dirClose').addEventListener(
+    'click',
+    cerrarDireccionModal
+  );
+
+  $('#direccionModal').addEventListener('click', e => {
+    if (e.target.id === 'direccionModal') {
+      cerrarDireccionModal();
+    }
   });
 
-  $('#lightboxClose').addEventListener('click', (e) => {
+  /* ---------- Lightbox ---------- */
+
+  $('#lightboxClose').addEventListener('click', e => {
     e.stopPropagation();
     cerrarLightbox();
   });
-  $('#lightbox').addEventListener('click', (e) => {
-    if (e.target.id === 'lightbox') cerrarLightbox();
+
+  $('#lightbox').addEventListener('click', e => {
+    if (e.target.id === 'lightbox') {
+      cerrarLightbox();
+    }
   });
 
-  document.addEventListener('keydown', (e) => {
+  document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const lb = $('#lightbox');
-      if (!lb.classList.contains('hidden')) {
+
+      if (lb && !lb.classList.contains('hidden')) {
         cerrarLightbox();
         return;
       }
+
       cerrarModal();
       cerrarCarrito();
       cerrarDireccionModal();
     }
   });
+
+  /* ---------- Preparar interfaz ---------- */
 
   configurarFAB();
   configurarInstalacion();
@@ -1341,25 +1777,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   ajustarAlturaHeader();
   window.addEventListener('resize', ajustarAlturaHeader);
 
-  // Esperar a que Supabase termine de cargar categorías y productos.
+  /* ---------- Esperar datos ---------- */
+
   if (typeof catalogoListo !== 'undefined') {
     await catalogoListo;
   }
 
-  // Validar la categoría guardada: puede haber sido eliminada
-  // o desactivada desde el panel de administración.
-  const categoriasActivas = window.KPRICHITO_CATEGORIAS || [];
-  const categoriaGuardadaExiste = categoriasActivas.some(
-    c => c.slug === estado.categoria
-  );
+  const categoriasActivas =
+    window.KPRICHITO_CATEGORIAS || [];
+
+  const categoriaGuardadaExiste =
+    categoriasActivas.some(c => c.slug === estado.categoria);
 
   if (!categoriaGuardadaExiste) {
     estado.categoria = categoriasActivas[0]?.slug || '';
-    localStorage.setItem('kp_categoria', estado.categoria);
+
+    localStorage.setItem(
+      'kp_categoria',
+      estado.categoria
+    );
   }
 
   cambiarSeccion(estado.seccion);
   cambiarCategoria(estado.categoria);
+
   renderOfertas();
   renderCarrito();
   actualizarBadgeCarrito();
