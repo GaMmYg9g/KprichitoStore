@@ -1,12 +1,16 @@
 
 /* =====================================================
-   KPRICHITO · CATÁLOGO DINÁMICO
+   KPRICHITO · CATÁLOGO DINÁMICO CON MODO OFFLINE
    -----------------------------------------------------
-   - Carga categorías y productos desde Supabase.
+   - Descarga categorías y productos desde Supabase.
    - Guarda una copia local en IndexedDB.
-   - Recupera los datos guardados si no hay conexión.
-   - Sincroniza nuevamente al recuperar Internet.
+   - Permite consultar el catálogo sin Internet.
+   - Recupera automáticamente los datos guardados.
+   - Sincroniza al recuperar conexión.
+   - Conserva los datos anteriores si falla Supabase.
    ===================================================== */
+
+/* ---------- Normalizar categorías ---------- */
 
 function normalizarCategoria(valor) {
   return String(valor || '')
@@ -16,6 +20,8 @@ function normalizarCategoria(valor) {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9_-]/g, '');
 }
+
+/* ---------- Variables globales ---------- */
 
 window.KPRICHITO_CATEGORIAS = [];
 
@@ -30,10 +36,23 @@ let cargandoCatalogo = false;
 let canalProductos = null;
 let canalCategorias = null;
 
-const catalogoListo = cargarCatalogoDesdeSupabase();
+/* =====================================================
+   INICIALIZACIÓN
+   ===================================================== */
+
+// Esperar catálogo y ofertas antes de iniciar la tienda.
+const catalogoListo = (async () => {
+  const resultado = await cargarCatalogoDesdeSupabase();
+
+  if (window.ofertasListo) {
+    await window.ofertasListo;
+  }
+
+  return resultado;
+})();
 
 /* =====================================================
-   CARGAR CATÁLOGO
+   CARGAR CATÁLOGO DESDE SUPABASE
    ===================================================== */
 
 async function cargarCatalogoDesdeSupabase() {
@@ -50,7 +69,7 @@ async function cargarCatalogoDesdeSupabase() {
       throw new Error('Supabase no está disponible.');
     }
 
-    /* ---------- Obtener categorías ---------- */
+    /* ---------- Consultar categorías ---------- */
 
     const {
       data: categorias,
@@ -64,7 +83,7 @@ async function cargarCatalogoDesdeSupabase() {
 
     if (errorCategorias) throw errorCategorias;
 
-    /* ---------- Obtener productos ---------- */
+    /* ---------- Consultar productos ---------- */
 
     const {
       data: productos,
@@ -87,7 +106,7 @@ async function cargarCatalogoDesdeSupabase() {
 
     if (errorProductos) throw errorProductos;
 
-    /* ---------- Preparar datos nuevos ---------- */
+    /* ---------- Preparar catálogo nuevo ---------- */
 
     const nuevasCategorias = categorias || [];
     const nuevosProductos = {};
@@ -121,11 +140,14 @@ async function cargarCatalogoDesdeSupabase() {
       });
     });
 
-    /* ---------- Aplicar datos ---------- */
+    /* ---------- Aplicar catálogo ---------- */
 
-    aplicarCatalogo(nuevasCategorias, nuevosProductos);
+    aplicarCatalogo(
+      nuevasCategorias,
+      nuevosProductos
+    );
 
-    /* ---------- Guardar copia local ---------- */
+    /* ---------- Guardar catálogo local ---------- */
 
     if (window.KPRICHITO_OFFLINE) {
       await window.KPRICHITO_OFFLINE.guardarCatalogo(
@@ -133,32 +155,34 @@ async function cargarCatalogoDesdeSupabase() {
         nuevosProductos
       );
 
+      // Guardar también las imágenes de los productos.
       const imagenes =
         window.KPRICHITO_OFFLINE.obtenerImagenesCatalogo(
           nuevosProductos,
           []
         );
 
-      // Las imágenes se guardan sin bloquear el catálogo.
+      // No bloquear la apertura del catálogo.
       window.KPRICHITO_OFFLINE.guardarImagenes(imagenes);
     }
 
     console.log(
-      `[Kprichito] ${productos?.length || 0} productos cargados desde Supabase.`
+      `[Kprichito] ${productos?.length || 0} productos recibidos desde Supabase.`
     );
 
     return true;
 
   } catch (error) {
     console.warn(
-      '[Kprichito] No se pudo actualizar el catálogo:',
+      '[Kprichito] Error actualizando catálogo:',
       error
     );
 
-    /* ---------- Recuperar copia local ---------- */
+    /* ---------- Recuperar catálogo local ---------- */
 
     try {
-      const copia = await window.KPRICHITO_OFFLINE?.leerCatalogo();
+      const copia =
+        await window.KPRICHITO_OFFLINE?.leerCatalogo();
 
       if (
         copia &&
@@ -171,7 +195,7 @@ async function cargarCatalogoDesdeSupabase() {
         );
 
         console.log(
-          '[Kprichito] Catálogo recuperado del almacenamiento local.'
+          '[Kprichito] Catálogo cargado desde el almacenamiento local.'
         );
 
         return true;
@@ -179,12 +203,12 @@ async function cargarCatalogoDesdeSupabase() {
 
     } catch (errorLocal) {
       console.error(
-        '[Kprichito] Error recuperando catálogo local:',
+        '[Kprichito] Error leyendo catálogo local:',
         errorLocal
       );
     }
 
-    /* ---------- No hay copia disponible ---------- */
+    /* ---------- Sin datos locales ---------- */
 
     const grid = document.querySelector('#grid-productos');
 
@@ -205,14 +229,13 @@ async function cargarCatalogoDesdeSupabase() {
 }
 
 /* =====================================================
-   APLICAR CATEGORÍAS Y PRODUCTOS
+   APLICAR CATÁLOGO
    ===================================================== */
 
 function aplicarCatalogo(categorias, productos) {
   window.KPRICHITO_CATEGORIAS = categorias || [];
 
-  // Limpiar el contenido anterior sin perder la referencia
-  // global al objeto PRODUCTOS.
+  // Limpiar el objeto sin sustituir su referencia global.
   Object.keys(PRODUCTOS).forEach(slug => {
     delete PRODUCTOS[slug];
   });
@@ -255,7 +278,7 @@ function crearBotonesCategorias() {
 }
 
 /* =====================================================
-   SEGURIDAD DE TEXTO
+   ESCAPAR TEXTO
    ===================================================== */
 
 function escaparTextoCatalogo(texto) {
@@ -269,7 +292,7 @@ function escaparTextoCatalogo(texto) {
 }
 
 /* =====================================================
-   EVENTOS DE CATEGORÍAS
+   BOTONES DE CATEGORÍAS
    ===================================================== */
 
 function configurarBotonesCategorias(nav) {
@@ -287,7 +310,7 @@ function configurarBotonesCategorias(nav) {
 }
 
 /* =====================================================
-   ACTUALIZAR VISTA
+   ACTUALIZAR VISTA DEL CATÁLOGO
    ===================================================== */
 
 function actualizarVistaCatalogo() {
@@ -313,17 +336,19 @@ function actualizarVistaCatalogo() {
 
   if (consulta && typeof aplicarBusqueda === 'function') {
     aplicarBusqueda(consulta);
+
   } else if (estado.seccion === 'ofertas') {
     if (typeof renderOfertas === 'function') {
       renderOfertas();
     }
+
   } else if (estado.categoria) {
     renderProductos(estado.categoria);
   }
 }
 
 /* =====================================================
-   ACTUALIZACIONES EN TIEMPO REAL
+   CANALES DE ACTUALIZACIÓN EN TIEMPO REAL
    ===================================================== */
 
 function activarCanalesCatalogo() {
@@ -345,6 +370,10 @@ function activarCanalesCatalogo() {
           table: 'products'
         },
         async () => {
+          console.log(
+            '[Kprichito] Cambios detectados en productos.'
+          );
+
           await cargarCatalogoDesdeSupabase();
         }
       )
@@ -362,6 +391,10 @@ function activarCanalesCatalogo() {
           table: 'categories'
         },
         async () => {
+          console.log(
+            '[Kprichito] Cambios detectados en categorías.'
+          );
+
           await cargarCatalogoDesdeSupabase();
         }
       )
@@ -370,11 +403,13 @@ function activarCanalesCatalogo() {
 }
 
 /* =====================================================
-   RECUPERAR CONEXIÓN
+   RECUPERAR INTERNET
    ===================================================== */
 
 window.addEventListener('online', async () => {
-  console.log('[Kprichito] Internet recuperado.');
+  console.log(
+    '[Kprichito] Conexión recuperada. Sincronizando catálogo.'
+  );
 
   activarCanalesCatalogo();
 
@@ -382,7 +417,7 @@ window.addEventListener('online', async () => {
 });
 
 /* =====================================================
-   INICIAR ACTUALIZACIONES
+   INICIAR CANALES
    ===================================================== */
 
 activarCanalesCatalogo();
