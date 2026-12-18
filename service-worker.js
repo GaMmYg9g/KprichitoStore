@@ -1,23 +1,12 @@
 
 /* =====================================================
-   KPRICHITO · SERVICE WORKER
-   Exclusivo de la tienda pública.
-   Actualización automática y caché independiente.
+   KPRICHITO STORE · SERVICE WORKER OFFLINE
    ===================================================== */
 
-const CACHE_NAME = 'kprichito-cache';
+const CACHE_NAME = 'kprichito-cache-v2';
+const IMAGE_CACHE_NAME = 'kprichito-store-images-v1';
 
-/*
-  IMPORTANTE:
-  Solo se eliminan cachés antiguas de la tienda.
-  Las cachés de Kprichito Admin se conservan.
-*/
-const CACHE_OLD_PREFIXES = [
-  'kprichito-cache-v',
-  'kprichito-store-'
-];
-
-/* Archivos principales de la tienda. */
+// Archivos esenciales de la tienda.
 const PRECACHE = [
   './',
   './index.html',
@@ -28,6 +17,7 @@ const PRECACHE = [
 
   './js/supabase-config.js',
   './js/products.js',
+  './js/offline.js',
   './js/offers.js',
   './js/catalogo.js',
   './js/app.js',
@@ -36,215 +26,200 @@ const PRECACHE = [
   './icons/icon-512.png'
 ];
 
+// Solo se permiten imágenes del bucket público
+// de productos de Kprichito.
+const SUPABASE_HOST = 'oblcntydmbrwxoytxtcd.supabase.co';
+
+const PRODUCT_IMAGES_PATH =
+  '/storage/v1/object/public/product-images/';
+
 /* =====================================================
    INSTALACIÓN
    ===================================================== */
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(async (cache) => {
-        await Promise.all(
-          PRECACHE.map(async (asset) => {
-            try {
-              const response = await fetch(asset, {
-                cache: 'reload'
-              });
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
 
-              if (response.ok) {
-                await cache.put(asset, response);
-              }
-            } catch (error) {
-              console.warn(
-                '[Kprichito] No se pudo actualizar:',
-                asset
-              );
-            }
-          })
+    for (const archivo of PRECACHE) {
+      try {
+        const respuesta = await fetch(archivo, {
+          cache: 'reload'
+        });
+
+        if (respuesta.ok) {
+          await cache.put(archivo, respuesta);
+        }
+      } catch (error) {
+        console.warn(
+          '[Kprichito SW] No se pudo precargar:',
+          archivo
         );
-      })
-      .then(() => self.skipWaiting())
-  );
+      }
+    }
+
+    await self.skipWaiting();
+  })());
 });
 
 /* =====================================================
    ACTIVACIÓN
    ===================================================== */
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => {
-        const cachesToDelete = keys.filter((key) => {
-          const esCacheAntiguaTienda =
-            CACHE_OLD_PREFIXES.some(prefix =>
-              key.startsWith(prefix)
-            );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const nombres = await caches.keys();
 
-          return esCacheAntiguaTienda &&
-                 key !== CACHE_NAME;
-        });
+    for (const nombre of nombres) {
+      // Solo eliminar versiones antiguas de la tienda.
+      // Nunca tocar cachés de Kprichito Admin.
+      const esCacheAntiguaTienda =
+        nombre.startsWith('kprichito-cache-') &&
+        nombre !== CACHE_NAME;
 
-        return Promise.all(
-          cachesToDelete.map(key => {
-            console.log(
-              '[Kprichito] Eliminando caché antigua:',
-              key
-            );
+      if (esCacheAntiguaTienda) {
+        await caches.delete(nombre);
+      }
+    }
 
-            return caches.delete(key);
-          })
-        );
-      })
-      .then(() => self.clients.claim())
-  );
+    await self.clients.claim();
+  })());
 });
 
 /* =====================================================
-   UTILIDADES
+   IDENTIFICAR IMÁGENES DE PRODUCTOS
    ===================================================== */
 
-function esSupabase(url) {
-  return (
-    url.hostname.endsWith('.supabase.co') ||
-    url.hostname.includes('supabase')
-  );
-}
+function esImagenProducto(request) {
+  if (request.method !== 'GET') return false;
 
-function esArchivoApp(url, request) {
-  return (
-    request.mode === 'navigate' ||
-    /\.(html|css|js|json)$/i.test(url.pathname) ||
-    url.pathname === '/' ||
-    url.pathname.endsWith('/')
-  );
-}
+  if (
+    request.destination !== 'image' &&
+    !(request.headers.get('accept') || '').includes('image')
+  ) {
+    return false;
+  }
 
-function esAssetEstatico(url) {
-  return (
-    /\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|otf)$/i.test(
-      url.pathname
-    ) ||
-    url.hostname.includes('fonts.googleapis.com') ||
-    url.hostname.includes('fonts.gstatic.com') ||
-    url.hostname.includes('cdnjs.cloudflare.com')
-  );
+  try {
+    const url = new URL(request.url);
+
+    return (
+      url.hostname === SUPABASE_HOST &&
+      url.pathname.startsWith(PRODUCT_IMAGES_PATH)
+    );
+  } catch {
+    return false;
+  }
 }
 
 /* =====================================================
-   FETCH
+   IMÁGENES: CACHE FIRST + ACTUALIZACIÓN
    ===================================================== */
 
-self.addEventListener('fetch', (event) => {
+async function responderImagen(request) {
+  const cache = await caches.open(IMAGE_CACHE_NAME);
+
+  const guardada = await cache.match(request);
+
+  if (guardada) {
+    // Devolver inmediatamente la imagen guardada.
+    // Actualizar en segundo plano cuando haya Internet.
+    if (self.navigator?.onLine !== false) {
+      fetch(request)
+        .then(async respuesta => {
+          if (respuesta.ok) {
+            await cache.put(request, respuesta.clone());
+          }
+        })
+        .catch(() => {});
+    }
+
+    return guardada;
+  }
+
+  try {
+    const respuesta = await fetch(request);
+
+    if (respuesta.ok) {
+      await cache.put(request, respuesta.clone());
+    }
+
+    return respuesta;
+
+  } catch (error) {
+    // No hay copia de esta imagen y tampoco Internet.
+    return new Response('', {
+      status: 504,
+      statusText: 'Imagen no disponible sin conexión'
+    });
+  }
+}
+
+/* =====================================================
+   ARCHIVOS DE LA APLICACIÓN
+   ===================================================== */
+
+async function responderArchivo(request) {
+  const cache = await caches.open(CACHE_NAME);
+
+  try {
+    const respuesta = await fetch(request);
+
+    if (respuesta.ok) {
+      await cache.put(request, respuesta.clone());
+    }
+
+    return respuesta;
+
+  } catch (error) {
+    const guardada = await cache.match(request);
+
+    if (guardada) return guardada;
+
+    // Intentar servir la página principal.
+    if (request.mode === 'navigate') {
+      const inicio = await cache.match('./index.html');
+
+      if (inicio) return inicio;
+    }
+
+    return new Response('Sin conexión a Internet.', {
+      status: 503,
+      statusText: 'Offline',
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8'
+      }
+    });
+  }
+}
+
+/* =====================================================
+   INTERCEPTAR PETICIONES
+   ===================================================== */
+
+self.addEventListener('fetch', event => {
   const request = event.request;
 
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
 
-  // Supabase siempre trabaja directamente.
-  if (esSupabase(url)) return;
-
-  // No interceptar otros dominios salvo recursos estáticos.
-  if (
-    url.origin !== self.location.origin &&
-    !esAssetEstatico(url)
-  ) {
+  // Las imágenes de productos sí se guardan.
+  if (esImagenProducto(request)) {
+    event.respondWith(responderImagen(request));
     return;
   }
 
-  /* =================================================
-     1. HTML, CSS, JS Y JSON
-     NETWORK-FIRST
-     ================================================= */
-
-  if (esArchivoApp(url, request)) {
-    event.respondWith(
-      fetch(request, { cache: 'no-cache' })
-        .then(async (response) => {
-          if (response.ok && response.type === 'basic') {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, response.clone());
-          }
-
-          return response;
-        })
-        .catch(async () => {
-          // Buscar exclusivamente en la caché de la tienda.
-          const cache = await caches.open(CACHE_NAME);
-          const cached = await cache.match(request);
-
-          if (cached) return cached;
-
-          const isStore =
-            url.pathname.endsWith('/') ||
-            url.pathname.endsWith('/index.html');
-
-          if (isStore) {
-            const fallback = await cache.match('./index.html');
-            if (fallback) return fallback;
-          }
-
-          return new Response(
-            'No hay conexión. Esta página no está disponible.',
-            {
-              status: 503,
-              headers: {
-                'Content-Type': 'text/plain; charset=utf-8'
-              }
-            }
-          );
-        })
-    );
-
+  // No interceptar el resto de Supabase.
+  if (url.hostname === SUPABASE_HOST) {
     return;
   }
 
-  /* =================================================
-     2. IMÁGENES Y FUENTES
-     STALE-WHILE-REVALIDATE
-     ================================================= */
-
-  if (esAssetEstatico(url)) {
-    event.respondWith(
-      (async () => {
-        const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(request);
-
-        const actualizar = fetch(request)
-          .then(async (response) => {
-            if (response.ok) {
-              await cache.put(request, response.clone());
-            }
-
-            return response;
-          });
-
-        if (cached) {
-          event.waitUntil(
-            actualizar.catch(() => null)
-          );
-
-          return cached;
-        }
-
-        return actualizar;
-      })()
-    );
-
+  // No interceptar servicios externos.
+  if (url.origin !== self.location.origin) {
     return;
   }
 
-  /* =================================================
-     3. RESTO
-     ================================================= */
-
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
-
-      return cached || fetch(request);
-    })()
-  );
+  // Archivos de la propia tienda.
+  event.respondWith(responderArchivo(request));
 });
