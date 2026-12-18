@@ -575,8 +575,212 @@ function renderCarrito() {
    CARRITO · ENVÍO SEGURO A WHATSAPP
    ===================================================== */
 
-// Impide iniciar varios envíos simultáneamente.
+const CHECKOUT_STORAGE_KEY = 'kp_checkout_pendiente';
+
 let checkoutPendiente = false;
+let checkoutModal = null;
+let checkoutTimer = null;
+let checkoutUltimoAviso = 0;
+let checkoutSalioDePagina = false;
+
+/* ---------- Recuperar pedido guardado ---------- */
+
+function obtenerCheckoutGuardado() {
+  try {
+    const data = JSON.parse(
+      localStorage.getItem(CHECKOUT_STORAGE_KEY)
+    );
+
+    return data && Array.isArray(data.carrito)
+      ? data
+      : null;
+  } catch (error) {
+    console.warn('[Kprichito] Error recuperando pedido:', error);
+    return null;
+  }
+}
+
+function guardarCheckoutPendiente(pedido) {
+  const datos = {
+    carrito: pedido,
+    fecha: Date.now()
+  };
+
+  localStorage.setItem(
+    CHECKOUT_STORAGE_KEY,
+    JSON.stringify(datos)
+  );
+
+  checkoutPendiente = true;
+}
+
+function eliminarCheckoutPendiente() {
+  localStorage.removeItem(CHECKOUT_STORAGE_KEY);
+  checkoutPendiente = false;
+  checkoutSalioDePagina = false;
+
+  if (checkoutTimer) {
+    clearTimeout(checkoutTimer);
+    checkoutTimer = null;
+  }
+}
+
+/* ---------- Crear ventana modal ---------- */
+
+function crearModalCheckout() {
+  if (checkoutModal) return checkoutModal;
+
+  const modal = document.createElement('div');
+
+  modal.id = 'kpCheckoutModal';
+
+  modal.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(20, 12, 25, .82);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  `;
+
+  modal.innerHTML = `
+    <div style="
+      width: 100%;
+      max-width: 390px;
+      box-sizing: border-box;
+      background: #fff;
+      border-radius: 22px;
+      padding: 25px 20px;
+      box-shadow: 0 15px 50px rgba(0,0,0,.3);
+      text-align: center;
+      font-family: inherit;
+      color: #333;
+    ">
+      <div id="kpCheckoutIcon" style="
+        font-size: 42px;
+        margin-bottom: 12px;
+      ">💬</div>
+
+      <h2 id="kpCheckoutTitle" style="
+        margin: 0 0 12px;
+        font-size: 22px;
+      ">Preparar pedido</h2>
+
+      <p id="kpCheckoutText" style="
+        font-size: 15px;
+        line-height: 1.5;
+        margin: 0 0 22px;
+        color: #666;
+      "></p>
+
+      <button id="kpCheckoutPrimary" style="
+        width: 100%;
+        min-height: 54px;
+        border: 0;
+        border-radius: 14px;
+        background: #25D366;
+        color: white;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        margin-bottom: 10px;
+      "></button>
+
+      <button id="kpCheckoutSecondary" style="
+        width: 100%;
+        min-height: 50px;
+        border: 1px solid #ddd;
+        border-radius: 14px;
+        background: #f7f7f7;
+        color: #555;
+        font-size: 15px;
+        font-weight: bold;
+        cursor: pointer;
+      "></button>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  checkoutModal = modal;
+
+  return modal;
+}
+
+/* ---------- Mostrar modal ---------- */
+
+function mostrarModalCheckout(tipo) {
+  const modal = crearModalCheckout();
+
+  const icon = $('#kpCheckoutIcon');
+  const title = $('#kpCheckoutTitle');
+  const text = $('#kpCheckoutText');
+  const primary = $('#kpCheckoutPrimary');
+  const secondary = $('#kpCheckoutSecondary');
+
+  // Sustituir los botones para evitar acumular eventos.
+  const nuevoPrimary = primary.cloneNode(true);
+  const nuevoSecondary = secondary.cloneNode(true);
+
+  primary.replaceWith(nuevoPrimary);
+  secondary.replaceWith(nuevoSecondary);
+
+  if (tipo === 'preparar') {
+    icon.textContent = '💬';
+    title.textContent = 'Preparar pedido';
+
+    text.textContent =
+      'Se abrirá WhatsApp con los productos de tu carrito. ' +
+      'Revisa el mensaje y pulsa Enviar.';
+
+    nuevoPrimary.textContent = 'Abrir WhatsApp';
+    nuevoSecondary.textContent = 'Cancelar';
+
+    nuevoPrimary.addEventListener(
+      'click',
+      abrirWhatsAppDesdeCheckout
+    );
+
+    nuevoSecondary.addEventListener('click', () => {
+      ocultarModalCheckout();
+    });
+
+  } else {
+    icon.textContent = '📩';
+    title.textContent = '¿Enviaste el mensaje?';
+
+    text.textContent =
+      'Cuando regreses de WhatsApp, confirma si pulsaste ' +
+      'el botón ENVIAR. Si no lo hiciste, conservaremos ' +
+      'tu carrito.';
+
+    nuevoPrimary.textContent = 'Sí, envié el mensaje';
+    nuevoSecondary.textContent = 'No, conservar carrito';
+
+    nuevoPrimary.addEventListener(
+      'click',
+      confirmarPedidoEnviado
+    );
+
+    nuevoSecondary.addEventListener(
+      'click',
+      conservarCarrito
+    );
+  }
+
+  modal.style.display = 'flex';
+}
+
+function ocultarModalCheckout() {
+  if (!checkoutModal) return;
+  checkoutModal.style.display = 'none';
+}
+
+/* ---------- Primer paso del checkout ---------- */
 
 function checkoutCarrito() {
   if (!carrito.length) {
@@ -584,12 +788,16 @@ function checkoutCarrito() {
     return;
   }
 
-  if (checkoutPendiente) {
-    mostrarToast('Ya tienes un envío pendiente de confirmar.');
+  const pendiente = obtenerCheckoutGuardado();
+
+  if (pendiente) {
+    checkoutPendiente = true;
+    mostrarModalCheckout('confirmar');
     return;
   }
 
-  // No permitir iniciar el pedido sin conexión.
+  checkoutPendiente = false;
+
   if (!navigator.onLine) {
     mostrarToast(
       'Necesitas conexión a Internet para realizar tu pedido.',
@@ -598,7 +806,27 @@ function checkoutCarrito() {
     return;
   }
 
-  // Copia independiente del pedido.
+  // Primer toque: mostrar ventana, sin abrir WhatsApp todavía.
+  mostrarModalCheckout('preparar');
+}
+
+/* ---------- Abrir WhatsApp ---------- */
+
+function abrirWhatsAppDesdeCheckout() {
+  if (!carrito.length) {
+    ocultarModalCheckout();
+    mostrarToast('Tu carrito está vacío.');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    mostrarToast(
+      'No tienes conexión a Internet. Tu carrito sigue intacto.',
+      4500
+    );
+    return;
+  }
+
   const pedido = carrito.map(item => ({ ...item }));
 
   const mensaje = generarMensajePedido(pedido);
@@ -606,81 +834,170 @@ function checkoutCarrito() {
   const url =
     `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensaje)}`;
 
-  // Abrir WhatsApp desde el gesto directo del usuario.
-  let ventanaWhatsApp = null;
-
+  // Guardar antes de abrir WhatsApp para proteger el pedido.
   try {
-    ventanaWhatsApp = window.open(url, '_blank');
+    guardarCheckoutPendiente(pedido);
   } catch (error) {
-    console.error('[Kprichito] Error abriendo WhatsApp:', error);
-  }
+    console.error('[Kprichito] No se pudo guardar el pedido:', error);
 
-  // No vaciar si el navegador bloquea la apertura.
-  if (!ventanaWhatsApp) {
     mostrarToast(
-      'No se pudo abrir WhatsApp. Tu carrito sigue intacto.',
+      'No se pudo guardar el pedido. Inténtalo nuevamente.',
       4500
     );
     return;
   }
 
-  checkoutPendiente = true;
+  checkoutSalioDePagina = false;
+  checkoutUltimoAviso = 0;
 
-  mostrarToast(
-    'Pedido preparado. Revisa WhatsApp y pulsa Enviar.',
-    4500
-  );
+  ocultarModalCheckout();
 
-  const confirmarAlRegresar = () => {
+  // Abrir desde el gesto directo del botón.
+  // En Android puede devolver null aunque se abra la app externa.
+  try {
+    window.open(url, '_blank');
+  } catch (error) {
+    console.error('[Kprichito] Error abriendo WhatsApp:', error);
+  }
+
+  // El carrito permanece intacto.
+}
+
+/* ---------- Detectar salida y regreso ---------- */
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    if (checkoutPendiente) {
+      checkoutSalioDePagina = true;
+    }
+    return;
+  }
+
+  detectarRegresoWhatsApp();
+});
+
+window.addEventListener('pagehide', () => {
+  if (checkoutPendiente) {
+    checkoutSalioDePagina = true;
+  }
+});
+
+window.addEventListener('focus', detectarRegresoWhatsApp);
+window.addEventListener('pageshow', detectarRegresoWhatsApp);
+
+function detectarRegresoWhatsApp() {
+  if (!checkoutPendiente) return;
+
+  if (document.visibilityState !== 'visible') return;
+
+  const pendiente = obtenerCheckoutGuardado();
+
+  if (!pendiente) {
+    checkoutPendiente = false;
+    return;
+  }
+
+  // Evitar mostrar la confirmación inmediatamente al abrir WhatsApp.
+  if (!checkoutSalioDePagina) return;
+
+  const ahora = Date.now();
+
+  if (ahora - checkoutUltimoAviso < 1500) return;
+
+  if (checkoutTimer) {
+    clearTimeout(checkoutTimer);
+  }
+
+  checkoutTimer = setTimeout(() => {
+    if (!checkoutPendiente) return;
     if (document.visibilityState !== 'visible') return;
 
-    document.removeEventListener(
-      'visibilitychange',
-      confirmarAlRegresar
-    );
+    const datos = obtenerCheckoutGuardado();
 
-    if (!checkoutPendiente) return;
-
-    checkoutPendiente = false;
-
-    const confirmado = window.confirm(
-      '¿Pulsaste ENVIAR en WhatsApp?\n\n' +
-      'Aceptar: confirmar que enviaste el mensaje.\n\n' +
-      'Cancelar: conservar el carrito.'
-    );
-
-    if (!confirmado) {
-      mostrarToast('Tu carrito se ha conservado.', 3500);
+    if (!datos) {
+      checkoutPendiente = false;
       return;
     }
 
-    // Comparar contenido para proteger cambios recientes.
-    const carritoActual = JSON.stringify(carrito);
-    const pedidoOriginal = JSON.stringify(pedido);
+    checkoutUltimoAviso = Date.now();
+    mostrarModalCheckout('confirmar');
 
-    if (carritoActual !== pedidoOriginal) {
-      mostrarToast(
-        'El carrito cambió. No se ha vaciado para proteger tus productos.',
-        4500
-      );
-      return;
-    }
+  }, 700);
+}
 
-    carrito = [];
+/* ---------- Confirmar que se envió ---------- */
 
-    guardarCarrito();
-    renderCarrito();
+function confirmarPedidoEnviado() {
+  const pendiente = obtenerCheckoutGuardado();
+
+  if (!pendiente) {
+    eliminarCheckoutPendiente();
+    ocultarModalCheckout();
 
     mostrarToast(
-      'Confirmación registrada. La entrega depende de WhatsApp.',
-      4500
+      'No hay ningún pedido pendiente.',
+      3500
     );
-  };
+    return;
+  }
 
-  document.addEventListener(
-    'visibilitychange',
-    confirmarAlRegresar
+  const carritoActual = JSON.stringify(carrito);
+  const carritoOriginal = JSON.stringify(pendiente.carrito);
+
+  // No borrar si el carrito fue modificado mientras tanto.
+  if (carritoActual !== carritoOriginal) {
+    eliminarCheckoutPendiente();
+    ocultarModalCheckout();
+
+    mostrarToast(
+      'El carrito cambió. No se ha vaciado para proteger tus productos.',
+      5000
+    );
+    return;
+  }
+
+  carrito = [];
+
+  guardarCarrito();
+  renderCarrito();
+
+  eliminarCheckoutPendiente();
+  ocultarModalCheckout();
+
+  mostrarToast(
+    'Confirmación registrada. La entrega depende de WhatsApp.',
+    5000
   );
+}
+
+/* ---------- Conservar carrito ---------- */
+
+function conservarCarrito() {
+  eliminarCheckoutPendiente();
+  ocultarModalCheckout();
+
+  mostrarToast(
+    'Tu carrito se ha conservado.',
+    3500
+  );
+}
+
+/* ---------- Recuperar pedido al iniciar la app ---------- */
+
+function recuperarCheckoutPendiente() {
+  const pendiente = obtenerCheckoutGuardado();
+
+  checkoutPendiente = !!pendiente;
+
+  if (!pendiente) return;
+
+  // Si Android cerró la aplicación, mostrar la confirmación
+  // cuando vuelva a iniciarse.
+  setTimeout(() => {
+    if (obtenerCheckoutGuardado()) {
+      mostrarModalCheckout('confirmar');
+    }
+  }, 500);
 }
 
 /* =====================================================
@@ -1804,6 +2121,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderOfertas();
   renderCarrito();
   actualizarBadgeCarrito();
+
+  // Recuperar una confirmación pendiente de WhatsApp.
+  recuperarCheckoutPendiente();
 
   registrarSW();
 });
